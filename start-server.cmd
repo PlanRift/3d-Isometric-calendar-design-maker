@@ -1,5 +1,5 @@
 @echo off
-title Isometric City Maker Server (Port 3005)
+title Isometric City Maker Server (Port 3006)
 cd /d "%~dp0"
 
 if not exist ".env" (
@@ -26,7 +26,7 @@ if not exist "node_modules" (
 )
 
 echo [*] Starting A3 Isometric Calendar Studio...
-echo [*] Local URL: http://localhost:3005
+echo [*] Local URL: http://localhost:3006
 echo.
 node server.js
 
