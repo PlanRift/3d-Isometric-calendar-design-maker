@@ -6,13 +6,14 @@ import { applyTintToObject } from '../engine/geometry.js';
 import { instantiateSingleModel } from '../assets/index.js';
 import { rebuildGhost } from '../engine/mapManager.js';
 import { exportPrefabBundle, importPrefabBundle } from '../io/bundleManager.js';
-import { savePrefabToServer } from '../io/serverSync.js';
+import { savePrefabToServer, deleteModelFromServer } from '../io/serverSync.js';
 import { showToast } from './toast.js';
 import { on, emit } from '../events.js';
 
 const edState = {
   editingId: null,
   name: 'Custom Building 1',
+  placementMode: 'grid', // 'grid' | 'free'
   w: 1,
   d: 1,
   parts: [],
@@ -100,7 +101,8 @@ function rebuildEditorFootprint() {
       )
     );
   }
-  document.getElementById('ed-badge-size').textContent = `${w}×${d}`;
+  document.getElementById('ed-badge-size').textContent =
+    edState.placementMode === 'free' ? 'Free Prop' : `${w}×${d} Tiles`;
 }
 
 function buildEditorPartMesh(part) {
@@ -141,18 +143,40 @@ function addEditorPart(assetId, overrides = {}, selectIt = true) {
 export function renderEditorAddLibrary() {
   const container = document.getElementById('ed-add-library');
   container.innerHTML = '';
+
+  // Uploaded 3D Models section (with Delete -> DELETE /api/models/:id)
+  if (importedModels.size > 0) {
+    const sec = document.createElement('div');
+    sec.innerHTML = `<div class="text-[10px] font-display font-semibold uppercase tracking-wider text-emerald-400 mb-1.5">Uploaded 3D Models</div>`;
+    const list = document.createElement('div');
+    list.className = 'space-y-1';
+    for (const [id, m] of importedModels.entries()) {
+      const row = document.createElement('div');
+      row.className = 'flex items-center gap-1';
+      row.innerHTML = `
+        <button class="btn-add-model flex-1 flex items-center gap-1.5 p-1.5 rounded bg-studio-card hover:bg-studio-hover border border-studio-border text-left text-[10px] text-zinc-200 transition min-w-0">
+          <span>🧊</span><span class="truncate">${m.name}</span>
+        </button>
+        <button class="btn-del-model text-[10px] px-1.5 py-1.5 rounded bg-studio-card hover:bg-rose-900/70 border border-studio-border text-zinc-400 hover:text-rose-200 transition" title="Delete uploaded 3D model from server">✕</button>
+      `;
+      row.querySelector('.btn-add-model').addEventListener('click', () => addEditorPart(id));
+      row.querySelector('.btn-del-model').addEventListener('click', async () => {
+        if (!window.confirm(`Delete uploaded 3D model "${m.name}" from server?`)) return;
+        await deleteModelFromServer(id);
+        showToast(`Deleted 3D model "${m.name}"`);
+      });
+      list.appendChild(row);
+    }
+    sec.appendChild(list);
+    container.appendChild(sec);
+  }
+
   const groups = [
     { title: 'Small Buildings', items: ASSETS.small },
     { title: 'Large Buildings', items: ASSETS.large },
     { title: 'Nature & Props', items: ASSETS.nature },
     { title: 'Terrain & Paths', items: ASSETS.roads },
   ];
-  if (importedModels.size > 0) {
-    groups.unshift({
-      title: 'Imported 3D',
-      items: Array.from(importedModels.entries()).map(([id, m]) => ({ id, name: m.name, icon: '🧊' })),
-    });
-  }
   groups.forEach(grp => {
     const sec = document.createElement('div');
     sec.innerHTML = `<div class="text-[10px] font-display font-semibold uppercase tracking-wider text-zinc-500 mb-1.5">${grp.title}</div>`;
@@ -272,6 +296,17 @@ function syncPartTransformFromUI(changedAxis = null) {
   updateEditorTransformUI();
 }
 
+function syncPlacementModeUI() {
+  const modeEl = document.getElementById('ed-placement-mode');
+  const gridWrap = document.getElementById('ed-grid-dims-wrap');
+  if (modeEl) modeEl.value = edState.placementMode;
+  if (gridWrap) {
+    const isFree = edState.placementMode === 'free';
+    gridWrap.classList.toggle('opacity-40', isFree);
+    gridWrap.classList.toggle('pointer-events-none', isFree);
+  }
+}
+
 export function openBuildingEditor(prefabId = null) {
   state.editorOpen = true;
   edModal.classList.remove('hidden');
@@ -284,12 +319,14 @@ export function openBuildingEditor(prefabId = null) {
     const p = customPrefabs.get(prefabId);
     edState.editingId = p.id;
     edState.name = p.name;
-    edState.w = p.w;
-    edState.d = p.d;
+    edState.placementMode = p.placementMode || 'grid';
+    edState.w = p.w || 1;
+    edState.d = p.d || 1;
     p.parts.forEach(pt => addEditorPart(pt.assetId, pt, false));
   } else {
     edState.editingId = null;
     edState.name = `Custom Building ${customPrefabs.size + 1}`;
+    edState.placementMode = 'grid';
     edState.w = 1;
     edState.d = 1;
   }
@@ -297,11 +334,32 @@ export function openBuildingEditor(prefabId = null) {
   document.getElementById('ed-prefab-name').value = edState.name;
   document.getElementById('ed-foot-w').value = String(edState.w);
   document.getElementById('ed-foot-d').value = String(edState.d);
+  syncPlacementModeUI();
   rebuildEditorFootprint();
   renderEditorAddLibrary();
   renderEditorPartsList();
   updateEditorTransformUI();
   resizeEditorViewport();
+}
+
+export function openBuildingEditorWithModel(modelId) {
+  const m = importedModels.get(modelId);
+  openBuildingEditor(null);
+  edState.name = m ? m.name : `Custom Building ${customPrefabs.size + 1}`;
+  document.getElementById('ed-prefab-name').value = edState.name;
+  addEditorPart(modelId, { px: 0, py: 0, pz: 0, sx: 1, sy: 1, sz: 1, ry: 0 }, true);
+  // Snap to floor & center automatically
+  const part = getSelectedEdPart();
+  if (part && part.mesh) {
+    const b = new THREE.Box3().setFromObject(part.mesh);
+    const c = new THREE.Vector3();
+    b.getCenter(c);
+    part.px = Number((part.px - c.x).toFixed(2));
+    part.py = Number((part.py - b.min.y).toFixed(2));
+    part.pz = Number((part.pz - c.z).toFixed(2));
+    part.mesh.position.set(part.px, part.py, part.pz);
+    updateEditorTransformUI();
+  }
 }
 
 export function closeBuildingEditor() {
@@ -339,6 +397,7 @@ export function renderEditorFrame() {
 
 export function initBuildingEditor() {
   on('editor:open', openBuildingEditor);
+  on('editor:openWithModel', openBuildingEditorWithModel);
   on('editor:refreshLibrary', renderEditorAddLibrary);
 
   ['px', 'py', 'pz', 'ry'].forEach(k => {
@@ -370,9 +429,14 @@ export function initBuildingEditor() {
     const p = getSelectedEdPart();
     if (!p) return;
     const b = new THREE.Box3().setFromObject(p.mesh);
+    const c = new THREE.Vector3();
+    b.getCenter(c);
+    p.px = Number((p.px - c.x).toFixed(2));
     p.py = Number((p.py - b.min.y).toFixed(2));
-    p.mesh.position.y = p.py;
+    p.pz = Number((p.pz - c.z).toFixed(2));
+    p.mesh.position.set(p.px, p.py, p.pz);
     updateEditorTransformUI();
+    showToast('Snapped to floor & centered on footprint');
   });
 
   document.getElementById('ed-tint').addEventListener('input', e => {
@@ -391,6 +455,11 @@ export function initBuildingEditor() {
     updateEditorTransformUI();
   });
 
+  document.getElementById('ed-placement-mode').addEventListener('change', e => {
+    edState.placementMode = e.target.value === 'free' ? 'free' : 'grid';
+    syncPlacementModeUI();
+    rebuildEditorFootprint();
+  });
   document.getElementById('ed-foot-w').addEventListener('change', e => {
     edState.w = parseInt(e.target.value, 10);
     rebuildEditorFootprint();
@@ -434,40 +503,46 @@ export function initBuildingEditor() {
     return {
       id,
       name,
-      w: edState.w,
-      d: edState.d,
+      placementMode: edState.placementMode,
+      w: edState.placementMode === 'free' ? 1 : edState.w,
+      d: edState.placementMode === 'free' ? 1 : edState.d,
       parts: edState.parts.map(({ assetId, px, py, pz, sx, sy, sz, ry, tint, visible }) => ({
         assetId, px, py, pz, sx, sy, sz, ry, tint, visible,
       })),
     };
   }
 
-  document.getElementById('ed-btn-save-server').addEventListener('click', async () => {
-    if (!edState.parts.length) return showToast('Add at least one model first');
-    const payload = buildCurrentPrefabPayload();
+  function activateSavedPrefab(payload) {
     customPrefabs.set(payload.id, payload);
     state.activeTab = 'prefabs';
-    state.selectedAssetId = payload.id;
-    emit('tool:set', 'place');
+    if (payload.placementMode === 'free') {
+      state.selectedFreeId = payload.id;
+      emit('tool:set', 'free');
+    } else {
+      state.selectedAssetId = payload.id;
+      emit('tool:set', 'place');
+    }
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === 'prefabs'));
     emit('palette:refresh');
     rebuildGhost();
     emit('project:dirty');
+  }
+
+  document.getElementById('ed-btn-save-server').addEventListener('click', async () => {
+    if (!edState.parts.length) return showToast('Add at least one model first');
+    const payload = buildCurrentPrefabPayload();
+    activateSavedPrefab(payload);
     await savePrefabToServer(payload);
+    closeBuildingEditor();
   });
 
   document.getElementById('ed-btn-save').addEventListener('click', () => {
     if (!edState.parts.length) return showToast('Add at least one model first');
     const payload = buildCurrentPrefabPayload();
-    customPrefabs.set(payload.id, payload);
-    state.activeTab = 'prefabs';
-    state.selectedAssetId = payload.id;
-    emit('tool:set', 'place');
-    document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === 'prefabs'));
-    emit('palette:refresh');
-    rebuildGhost();
-    emit('project:dirty');
+    activateSavedPrefab(payload);
     closeBuildingEditor();
-    showToast(`Saved "${payload.name}" (${payload.w}×${payload.d})`);
+    showToast(
+      `Saved "${payload.name}" (${payload.placementMode === 'free' ? 'Free Prop' : `${payload.w}×${payload.d}`})`
+    );
   });
 }

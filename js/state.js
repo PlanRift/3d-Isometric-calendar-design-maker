@@ -47,6 +47,10 @@ export const state = {
   isErasing: false,
   spacePressed: false,
   serverOnline: false,
+  authUser: null,
+  activeProjectSlug: null,
+  activeProjectName: 'Unsaved Draft',
+  serverAutoSave: true,
   panStart: { x: 0, y: 0 },
   camTarget: new THREE.Vector3(0, 0, 0),
   camZoom: 0.95,
@@ -89,7 +93,15 @@ export function getAssetMeta(id) {
   }
   if (customPrefabs.has(id)) {
     const p = customPrefabs.get(id);
-    return { id, name: p.name, layer: 'prop', w: p.w, d: p.d, isPrefab: true };
+    return {
+      id,
+      name: p.name,
+      layer: 'prop',
+      w: p.w || 1,
+      d: p.d || 1,
+      placementMode: p.placementMode || 'grid',
+      isPrefab: true,
+    };
   }
   if (importedModels.has(id)) {
     const m = importedModels.get(id);
@@ -101,6 +113,10 @@ export function getAssetMeta(id) {
 export function getFreeMeta(id) {
   const f = ASSETS.free.find(a => a.id === id);
   if (f) return f;
+  if (customPrefabs.has(id)) {
+    const p = customPrefabs.get(id);
+    return { id, name: p.name, icon: '🏗️', type: 'prefab', isPrefab: true };
+  }
   if (importedModels.has(id)) {
     return { id, name: importedModels.get(id).name, icon: '🧊', type: 'imported' };
   }

@@ -23,7 +23,14 @@ import {
   cloneCurrentSheetTo,
 } from '../engine/mapManager.js';
 import { exportProjectBundle, importProjectFile } from '../io/bundleManager.js';
-import { saveProjectToServer, loadProjectFromServerFlow } from '../io/serverSync.js';
+import {
+  listServerProjects,
+  saveActiveProjectToServer,
+  loadServerProjectBySlug,
+  deleteServerProjectBySlug,
+  slugifyName,
+  setSyncStatusUI,
+} from '../io/serverSync.js';
 import { clearAutoSave } from '../io/persistence.js';
 import { loadPresetTK, loadPresetSD } from '../presets/layouts.js';
 import { showToast } from './toast.js';
@@ -115,6 +122,9 @@ export function initControls() {
     customPrefabs.clear();
     state.sheets = {};
     state.activeSheetId = 'sheet_01';
+    state.activeProjectSlug = null;
+    state.activeProjectName = 'Unsaved Draft';
+    setSyncStatusUI('Local Draft', 'muted');
     state.undoStack.length = 0;
     state.redoStack.length = 0;
     state.bgMode = 'solid';
@@ -297,13 +307,85 @@ export function initControls() {
     e.target.value = '';
   });
 
-  // Shared Express Server Save / Load
-  document.getElementById('btn-save-server').addEventListener('click', async () => {
-    const name = window.prompt('Project name on server:', 'calendar-2027');
-    if (!name || !name.trim()) return;
-    await saveProjectToServer(name.trim());
+  // Shared Express Server File Workflow (Open Modal, Save Overwrite, Save As New, Auto-Save)
+  const openModal = document.getElementById('open-project-modal');
+  const projectsListEl = document.getElementById('server-projects-list');
+
+  async function renderServerProjectsModal() {
+    if (!state.serverOnline) {
+      showToast('Server offline — use Import Bundle or run `npm start`');
+      return;
+    }
+    openModal.classList.remove('hidden');
+    openModal.classList.add('flex');
+    projectsListEl.innerHTML = `<p class="text-xs text-zinc-400 py-6 text-center">Loading server projects…</p>`;
+    const projects = await listServerProjects();
+    if (!projects.length) {
+      projectsListEl.innerHTML = `<p class="text-xs text-zinc-500 py-8 text-center">No projects saved on the server yet. Click "Save As New" to create one.</p>`;
+      return;
+    }
+    projectsListEl.innerHTML = '';
+    projects.forEach(p => {
+      const card = document.createElement('div');
+      card.className = 'flex items-center gap-3 p-2.5 rounded-lg bg-studio-card border border-studio-border hover:border-emerald-500/50 transition';
+      const thumbHtml = p.thumbnail
+        ? `<img src="${p.thumbnail}" alt="" class="w-12 h-16 object-cover rounded border border-studio-border shrink-0 bg-studio-bg" />`
+        : `<div class="w-12 h-16 rounded border border-studio-border bg-studio-bg flex items-center justify-center text-lg shrink-0">🗺️</div>`;
+      const when = p.updatedAt ? new Date(p.updatedAt).toLocaleString() : '';
+      card.innerHTML = `
+        ${thumbHtml}
+        <div class="min-w-0 flex-1">
+          <div class="text-xs font-semibold text-white truncate">${p.name}</div>
+          <div class="text-[10px] font-mono text-zinc-400 truncate">${p.slug}</div>
+          <div class="text-[10px] text-zinc-500 mt-0.5">${when}</div>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button class="btn-open-proj text-[11px] px-2.5 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-medium transition">Open</button>
+          <button class="btn-del-proj text-[11px] px-2 py-1.5 rounded bg-studio-panel hover:bg-rose-900/70 border border-studio-border text-zinc-400 hover:text-rose-200 transition" title="Delete project">✕</button>
+        </div>
+      `;
+      card.querySelector('.btn-open-proj').addEventListener('click', async () => {
+        openModal.classList.add('hidden');
+        openModal.classList.remove('flex');
+        await loadServerProjectBySlug(p.slug);
+      });
+      card.querySelector('.btn-del-proj').addEventListener('click', async () => {
+        if (!window.confirm(`Delete server project "${p.name}"?`)) return;
+        await deleteServerProjectBySlug(p.slug);
+        renderServerProjectsModal();
+      });
+      projectsListEl.appendChild(card);
+    });
+  }
+
+  document.getElementById('btn-open-project-modal').addEventListener('click', renderServerProjectsModal);
+  document.getElementById('btn-load-server').addEventListener('click', renderServerProjectsModal);
+  document.getElementById('btn-close-open-modal').addEventListener('click', () => {
+    openModal.classList.add('hidden');
+    openModal.classList.remove('flex');
   });
-  document.getElementById('btn-load-server').addEventListener('click', loadProjectFromServerFlow);
+
+  async function saveAsNewFlow() {
+    const defaultName = state.activeProjectName !== 'Unsaved Draft' ? state.activeProjectName : 'sheet-01-jan-feb';
+    const name = window.prompt('Save as new server project name:', defaultName);
+    if (!name || !name.trim()) return;
+    const trimmed = name.trim();
+    await saveActiveProjectToServer({ slug: slugifyName(trimmed), name: trimmed, silent: false });
+  }
+
+  async function saveOverwriteFlow() {
+    if (!state.activeProjectSlug) return saveAsNewFlow();
+    await saveActiveProjectToServer({ slug: state.activeProjectSlug, name: state.activeProjectName, silent: false });
+  }
+
+  document.getElementById('btn-save-server-file').addEventListener('click', saveOverwriteFlow);
+  document.getElementById('btn-save-server').addEventListener('click', saveOverwriteFlow);
+  document.getElementById('btn-save-as-server-file').addEventListener('click', saveAsNewFlow);
+
+  document.getElementById('toggle-server-autosave').addEventListener('change', e => {
+    state.serverAutoSave = e.target.checked;
+    showToast(state.serverAutoSave ? 'Auto-Save to Server enabled' : 'Auto-Save to Server paused');
+  });
 
   // Output Resolution Presets, Custom W×H & Scale Multiplier
   const presetEl = document.getElementById('export-preset');

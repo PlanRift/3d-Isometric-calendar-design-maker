@@ -22,6 +22,7 @@ import {
   ghostGroup,
   gridLinesGroup,
   selectionRing,
+  eraseHighlightBox,
   getRaycastPlane,
   updateCameraTransform,
   resizeA3Viewport,
@@ -493,6 +494,7 @@ export function initViewport() {
       if (eraseAtPointer(e.clientX, e.clientY, false)) {
         recordEraseStrokeUndoIfNeeded();
       }
+      eraseHighlightBox.visible = false;
       const hit = getGroundHit(e.clientX, e.clientY);
       if (hit) {
         ghostGroup.visible = state.tool === 'erase';
@@ -541,6 +543,46 @@ export function initViewport() {
       }
       return;
     }
+
+    // Red hover highlight in Delete / Eraser mode (X)
+    if (state.tool === 'erase') {
+      const freeUid = getFreePropHit(e.clientX, e.clientY);
+      if (freeUid !== null) {
+        const fp = freeInstances.get(freeUid);
+        if (fp) {
+          eraseHighlightBox.setFromObject(fp.mesh);
+          eraseHighlightBox.visible = true;
+          ghostGroup.visible = false;
+          document.getElementById('grid-coords').textContent = `Erase Free Prop`;
+          return;
+        }
+      }
+      const hit = getGroundHit(e.clientX, e.clientY);
+      if (hit) {
+        const key = cellKey(hit.gx, hit.gz);
+        if (propOccupancy.has(key)) {
+          const inst = propInstances.get(propOccupancy.get(key));
+          if (inst) {
+            eraseHighlightBox.setFromObject(inst.mesh);
+            eraseHighlightBox.visible = true;
+            ghostGroup.visible = true;
+            ghostGroup.position.set(hit.gx, 0, hit.gz);
+            document.getElementById('grid-coords').textContent = `Erase: ${hit.gx}, ${hit.gz}`;
+            return;
+          }
+        }
+        eraseHighlightBox.visible = false;
+        ghostGroup.visible = true;
+        ghostGroup.position.set(hit.gx, 0, hit.gz);
+        document.getElementById('grid-coords').textContent = `Erase: ${hit.gx}, ${hit.gz}`;
+      } else {
+        eraseHighlightBox.visible = false;
+        ghostGroup.visible = false;
+        document.getElementById('grid-coords').textContent = 'Pos: —';
+      }
+      return;
+    }
+    eraseHighlightBox.visible = false;
 
     const hit = getGroundHit(e.clientX, e.clientY);
     if (hit && state.tool !== 'select' && state.tool !== 'pin') {
@@ -602,17 +644,12 @@ export function initViewport() {
     const tag = e.target?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return;
 
-    const isDeleteKey =
-      e.code === 'KeyX' ||
-      e.key === 'Delete' ||
-      e.key === 'Backspace' ||
-      e.key === 'x' ||
-      e.key === 'X';
+    const isBackspaceOrDel = e.key === 'Delete' || e.key === 'Backspace';
 
     if (state.editorOpen) {
       if (e.key === 'Escape') {
         closeBuildingEditor();
-      } else if (isDeleteKey && deleteSelectedEditorPart()) {
+      } else if ((isBackspaceOrDel || e.code === 'KeyX') && deleteSelectedEditorPart()) {
         e.preventDefault();
       }
       return;
@@ -621,10 +658,65 @@ export function initViewport() {
     if (e.code === 'Space') {
       state.spacePressed = true;
       e.preventDefault();
-    } else if (e.key === 'r' || e.key === 'R') {
+      return;
+    }
+
+    // Undo / Redo (Cmd/Ctrl + Z / Y)
+    if (
+      (e.ctrlKey || e.metaKey) &&
+      ((e.shiftKey && e.code === 'KeyZ') || e.code === 'KeyY')
+    ) {
+      e.preventDefault();
+      redo();
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') {
+      e.preventDefault();
+      undo();
+      return;
+    }
+
+    // Ignore other shortcuts when Ctrl/Cmd/Alt is held
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+    // Arrow keys: smooth camera panning (no conflict with letter tool shortcuts)
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      const step = 0.85 / Math.max(state.camZoom, 0.4);
+      const rightDir = new THREE.Vector3(1, 0, -1).normalize();
+      const upDir = new THREE.Vector3(-1, 0, -1).normalize();
+      if (e.key === 'ArrowLeft') state.camTarget.addScaledVector(rightDir, -step);
+      if (e.key === 'ArrowRight') state.camTarget.addScaledVector(rightDir, step);
+      if (e.key === 'ArrowUp') state.camTarget.addScaledVector(upDir, step);
+      if (e.key === 'ArrowDown') state.camTarget.addScaledVector(upDir, -step);
+      updateCameraTransform();
+      return;
+    }
+
+    // Modal tool switching: [A] Grid, [F] Free, [V] Inspect, [X] Delete/Eraser
+    if (e.code === 'KeyA') {
+      emit('tool:set', 'place');
+      return;
+    }
+    if (e.code === 'KeyF') {
+      activateTabUI('free');
+      emit('tool:set', 'free');
+      emit('palette:refresh');
+      return;
+    }
+    if (e.code === 'KeyV') {
+      emit('tool:set', 'select');
+      return;
+    }
+    if (e.code === 'KeyX') {
+      emit('tool:set', 'erase');
+      return;
+    }
+
+    if (e.code === 'KeyR') {
       rotateSelection();
-    } else if (e.key === 'q' || e.key === 'Q' || e.key === 'e' || e.key === 'E') {
-      const delta = e.key === 'q' || e.key === 'Q' ? -15 : 15;
+    } else if (e.code === 'KeyQ' || e.code === 'KeyE') {
+      const delta = e.code === 'KeyQ' ? -15 : 15;
       if (state.selectedObj?.kind === 'free') {
         const fp = freeInstances.get(state.selectedObj.uid);
         if (fp) {
@@ -636,31 +728,17 @@ export function initViewport() {
         state.freeRotDeg = (state.freeRotDeg + delta + 360) % 360;
         rebuildGhost();
       }
-    } else if (isDeleteKey) {
+    } else if (isBackspaceOrDel) {
+      e.preventDefault();
       if (state.selectedObj?.kind === 'free') {
-        e.preventDefault();
         removeFreeInstance(state.selectedObj.uid, true);
       } else if (state.selectedObj?.kind === 'grid') {
-        e.preventDefault();
         removePropInstance(state.selectedObj.uid, true);
-      } else if (lastPointer.valid) {
-        if (eraseAtPointer(lastPointer.x, lastPointer.y, true)) {
-          e.preventDefault();
-        }
       }
-    } else if (e.key === 'g' || e.key === 'G') {
+    } else if (e.code === 'KeyG') {
       state.showGrid = !state.showGrid;
       gridLinesGroup.visible = state.showGrid;
       document.getElementById('toggle-grid').checked = state.showGrid;
-    } else if (
-      (e.ctrlKey || e.metaKey) &&
-      ((e.shiftKey && (e.key === 'z' || e.key === 'Z')) || e.key === 'y' || e.key === 'Y')
-    ) {
-      e.preventDefault();
-      redo();
-    } else if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) {
-      e.preventDefault();
-      undo();
     }
   });
 

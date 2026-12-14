@@ -22,6 +22,7 @@ export function createProceduralAsset(id) {
 
 export function createFreePropMesh(id, config = {}) {
   if (id === 'free_person') return createPosablePerson(config);
+  if (customPrefabs.has(id)) return instantiateAsset(id, 1.0, 0.0);
   if (importedModels.has(id)) return importedModels.get(id).template.clone(true);
 
   const g = new THREE.Group();

@@ -2,7 +2,7 @@ import { ASSETS, PERSON_ROLES, PERSON_POSES, PERSON_ITEMS } from '../config/cata
 import { state, importedModels, customPrefabs, getFreeMeta } from '../state.js';
 import { rebuildGhost } from '../engine/mapManager.js';
 import { handle3DFiles } from '../engine/importer.js';
-import { deletePrefabFromServer } from '../io/serverSync.js';
+import { deletePrefabFromServer, deleteModelFromServer } from '../io/serverSync.js';
 import { populateSelect, showToast } from './toast.js';
 import { on, emit } from '../events.js';
 
@@ -121,10 +121,10 @@ function renderFreePropsTab() {
 
   const grid = document.createElement('div');
   grid.className = 'grid grid-cols-2 gap-1.5';
-  const allFree = [
-    ...ASSETS.free,
-    ...Array.from(importedModels.entries()).map(([id, m]) => ({ id, name: m.name, icon: '🧊', type: 'imported' })),
-  ];
+  const freePrefabs = Array.from(customPrefabs.values())
+    .filter(p => p.placementMode === 'free')
+    .map(p => ({ id: p.id, name: p.name, icon: '🏗️', type: 'prefab' }));
+  const allFree = [...ASSETS.free, ...freePrefabs];
   allFree.forEach(item => {
     const btn = document.createElement('button');
     btn.className = `asset-btn flex flex-col items-center justify-center p-2 rounded-lg bg-studio-card hover:bg-studio-hover border border-studio-border text-center transition ${state.selectedFreeId === item.id && state.tool === 'free' ? 'active' : ''}`;
@@ -160,16 +160,26 @@ function renderPrefabsTab() {
   const list = document.createElement('div');
   list.className = 'space-y-1.5';
   for (const p of customPrefabs.values()) {
+    const isFree = p.placementMode === 'free';
+    const isActive = isFree
+      ? state.selectedFreeId === p.id && state.tool === 'free'
+      : state.selectedAssetId === p.id && state.tool === 'place';
+    const sizeBadge = isFree ? 'Free' : `${p.w}×${p.d}`;
     const row = document.createElement('div');
-    row.className = `asset-btn flex items-center justify-between p-2 rounded-lg bg-studio-card hover:bg-studio-hover border border-studio-border cursor-pointer transition ${state.selectedAssetId === p.id && state.tool === 'place' ? 'active' : ''}`;
+    row.className = `asset-btn flex items-center justify-between p-2 rounded-lg bg-studio-card hover:bg-studio-hover border border-studio-border cursor-pointer transition ${isActive ? 'active' : ''}`;
     row.innerHTML = `<div class="min-w-0"><div class="text-xs font-medium truncate">${p.name}</div><div class="text-[10px] text-zinc-400">${p.parts.length} parts${p.fromServer ? ' • ☁️' : ''}</div></div>
-      <div class="flex items-center gap-1 shrink-0"><span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">${p.w}×${p.d}</span>
+      <div class="flex items-center gap-1 shrink-0"><span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">${sizeBadge}</span>
       <button class="btn-edit-prefab text-[10px] px-1.5 py-0.5 rounded bg-studio-panel hover:bg-zinc-700 border border-studio-border text-zinc-300">Edit</button>
       <button class="btn-del-prefab text-[10px] px-1.5 py-0.5 rounded bg-studio-panel hover:bg-rose-900/70 border border-studio-border text-zinc-400 hover:text-rose-200" title="Delete prefab">✕</button></div>`;
     row.addEventListener('click', e => {
       if (e.target.closest('button')) return;
-      state.selectedAssetId = p.id;
-      setTool('place');
+      if (isFree) {
+        state.selectedFreeId = p.id;
+        setTool('free');
+      } else {
+        state.selectedAssetId = p.id;
+        setTool('place');
+      }
       renderPalette();
       rebuildGhost();
     });
@@ -209,19 +219,30 @@ function renderImportedTab() {
   paletteContainer.appendChild(dz);
 
   if (importedModels.size) {
+    const note = document.createElement('p');
+    note.className = 'text-[10px] text-zinc-400 pt-1.5';
+    note.textContent = 'Uploaded 3D meshes open in Building Editor for tile & scale calibration:';
+    paletteContainer.appendChild(note);
+
     const list = document.createElement('div');
-    list.className = 'space-y-1.5 pt-2';
+    list.className = 'space-y-1.5 pt-1';
     for (const [id, data] of importedModels.entries()) {
-      const btn = document.createElement('button');
-      btn.className = `asset-btn w-full flex items-center justify-between p-2 rounded-lg bg-studio-card hover:bg-studio-hover border border-studio-border text-left text-xs text-zinc-300 transition ${state.selectedAssetId === id && state.tool === 'place' ? 'active' : ''}`;
-      btn.innerHTML = `<span class="truncate">🧊 ${data.name}</span><span class="text-[9px] text-zinc-500">Grid / Free</span>`;
-      btn.addEventListener('click', () => {
-        state.selectedAssetId = id;
-        setTool('place');
-        renderPalette();
-        rebuildGhost();
+      const row = document.createElement('div');
+      row.className = 'flex items-center gap-1';
+      row.innerHTML = `
+        <button class="btn-calibrate flex-1 flex items-center justify-between p-2 rounded-lg bg-studio-card hover:bg-studio-hover border border-studio-border text-left text-xs text-zinc-300 transition min-w-0">
+          <span class="truncate">🧊 ${data.name}</span>
+          <span class="text-[9px] text-emerald-400 shrink-0 ml-1">Calibrate →</span>
+        </button>
+        <button class="btn-del-raw text-[10px] px-2 py-2 rounded-lg bg-studio-card hover:bg-rose-900/70 border border-studio-border text-zinc-400 hover:text-rose-200 transition" title="Delete 3D file from server">✕</button>
+      `;
+      row.querySelector('.btn-calibrate').addEventListener('click', () => emit('editor:openWithModel', id));
+      row.querySelector('.btn-del-raw').addEventListener('click', async () => {
+        if (!window.confirm(`Delete uploaded 3D file "${data.name}" from server?`)) return;
+        await deleteModelFromServer(id);
+        showToast(`Deleted 3D model "${data.name}"`);
       });
-      list.appendChild(btn);
+      list.appendChild(row);
     }
     paletteContainer.appendChild(list);
   }

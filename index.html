@@ -31,37 +31,49 @@
 <body class="flex flex-col h-screen w-screen overflow-hidden">
 
   <!-- TOP STUDIO HEADER -->
-  <header class="h-11 bg-studio-panel border-b border-studio-border px-4 flex items-center justify-between shrink-0 z-20">
-    <div class="flex items-center gap-2.5">
-      <div class="w-6 h-6 rounded-md bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 font-display font-bold text-xs">
+  <header class="h-11 bg-studio-panel border-b border-studio-border px-3 flex items-center justify-between gap-2 shrink-0 z-20">
+    <div class="flex items-center gap-2 min-w-0">
+      <div class="w-6 h-6 rounded-md bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 font-display font-bold text-xs shrink-0">
         3D
       </div>
-      <h1 class="font-display font-semibold text-sm tracking-tight text-white">
-        A3 Isometric Calendar Studio
+      <h1 class="font-display font-semibold text-xs sm:text-sm tracking-tight text-white truncate">
+        A3 Isometric Studio
       </h1>
-      <span id="header-island-badge" class="hidden sm:inline-block text-[11px] px-2 py-0.5 rounded-full bg-studio-card border border-studio-border text-zinc-400 font-mono">
-        16×16 • A3
+      <span id="header-island-badge" class="hidden md:inline-block text-[10px] px-2 py-0.5 rounded-full bg-studio-card border border-studio-border text-zinc-400 font-mono whitespace-nowrap">
+        16×16 • A3 Portrait
       </span>
     </div>
 
-    <!-- Shortcuts -->
-    <div class="hidden xl:flex items-center gap-3 text-[11px] text-zinc-400">
-      <span><kbd class="px-1.5 py-0.5 rounded bg-studio-card border border-studio-border text-zinc-300 font-mono">R</kbd> Rot</span>
-      <span><kbd class="px-1.5 py-0.5 rounded bg-studio-card border border-studio-border text-zinc-300 font-mono">⌥+Click</kbd> Eyedropper</span>
-      <span><kbd class="px-1.5 py-0.5 rounded bg-studio-card border border-studio-border text-zinc-300 font-mono">Drag</kbd> Paint 1×1</span>
-      <span><kbd class="px-1.5 py-0.5 rounded bg-studio-card border border-studio-border text-zinc-300 font-mono">⌫/X</kbd> Del</span>
-      <span><kbd class="px-1.5 py-0.5 rounded bg-studio-card border border-studio-border text-zinc-300 font-mono">Right-Drag</kbd> Pan</span>
+    <!-- Named Server Project File Bar -->
+    <div class="flex items-center gap-1.5 bg-studio-bg/80 border border-studio-border rounded-md px-2 py-1 min-w-0">
+      <span class="text-[10px] text-zinc-500 hidden lg:inline">File:</span>
+      <span id="active-file-name" class="text-[11px] font-medium text-white truncate max-w-[140px]">Unsaved Draft</span>
+      <span id="server-sync-status" class="text-[10px] text-zinc-400 font-mono whitespace-nowrap hidden sm:inline">Local Draft</span>
+      <div class="h-3.5 w-px bg-studio-border mx-0.5"></div>
+      <button id="btn-open-project-modal" title="Open a project saved on the server" class="text-[10px] px-2 py-0.5 rounded bg-studio-card hover:bg-studio-hover border border-studio-border text-zinc-200 transition whitespace-nowrap">
+        Open File
+      </button>
+      <button id="btn-save-server-file" title="Overwrite active server file" class="text-[10px] px-2 py-0.5 rounded bg-sky-600/25 hover:bg-sky-600/40 border border-sky-500/50 text-sky-200 font-medium transition whitespace-nowrap">
+        Save
+      </button>
+      <button id="btn-save-as-server-file" title="Save as a new named project file on server" class="text-[10px] px-2 py-0.5 rounded bg-studio-card hover:bg-studio-hover border border-studio-border text-zinc-200 transition whitespace-nowrap hidden sm:inline-block">
+        Save As New
+      </button>
+      <label title="Auto-save active server file ~6s after changes" class="hidden xl:flex items-center gap-1 text-[10px] text-zinc-400 pl-1 cursor-pointer whitespace-nowrap">
+        <input type="checkbox" id="toggle-server-autosave" checked class="accent-emerald-500 cursor-pointer" />
+        <span>Auto-Save</span>
+      </label>
     </div>
 
-    <div class="flex items-center gap-2">
-      <button id="btn-open-editor" class="text-xs px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white font-display font-semibold transition flex items-center gap-1.5 shadow-sm">
+    <div class="flex items-center gap-1.5 shrink-0">
+      <button id="btn-open-editor" class="text-[11px] px-2.5 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white font-display font-semibold transition flex items-center gap-1 shadow-sm whitespace-nowrap">
         <span>+ Building Editor</span>
       </button>
-      <button id="btn-reset-cam" class="text-xs px-2.5 py-1.5 rounded-md bg-studio-card hover:bg-studio-hover border border-studio-border text-zinc-200 transition">
+      <button id="btn-reset-cam" class="text-[11px] px-2 py-1.5 rounded-md bg-studio-card hover:bg-studio-hover border border-studio-border text-zinc-200 transition whitespace-nowrap">
         Reset Cam
       </button>
-      <button id="btn-new-project" title="Clear scene and auto-save" class="text-xs px-2.5 py-1.5 rounded-md bg-studio-card hover:bg-rose-950/60 border border-studio-border hover:border-rose-700/60 text-zinc-300 hover:text-rose-200 transition">
-        New / Reset
+      <button id="btn-new-project" title="Clear scene and auto-save" class="text-[11px] px-2 py-1.5 rounded-md bg-studio-card hover:bg-rose-950/60 border border-studio-border hover:border-rose-700/60 text-zinc-300 hover:text-rose-200 transition whitespace-nowrap">
+        New
       </button>
     </div>
   </header>
@@ -100,23 +112,23 @@
     <aside class="w-[282px] bg-studio-panel border-r border-studio-border flex flex-col shrink-0 z-10">
       <!-- Tool Mode Bar -->
       <div class="p-2 border-b border-studio-border grid grid-cols-6 gap-1">
-        <button id="tool-place" title="Place Grid Buildings & Terrain (Drag to Paint 1×1)" class="py-1.5 px-1 rounded-md text-[10px] font-medium bg-emerald-500/20 border border-emerald-500 text-emerald-300 transition">
-          Grid
+        <button id="tool-place" title="Grid Place Mode [A] — Drag to Paint 1×1" class="py-1.5 px-0.5 rounded-md text-[9px] font-medium bg-emerald-500/20 border border-emerald-500 text-emerald-300 transition leading-tight">
+          Grid<span class="block text-[8px] opacity-75 font-mono">[A]</span>
         </button>
-        <button id="tool-free" title="Place Free Props Anywhere" class="py-1.5 px-1 rounded-md text-[10px] font-medium bg-studio-card hover:bg-studio-hover border border-studio-border text-zinc-300 transition">
-          Free
+        <button id="tool-free" title="Free Prop Mode [F]" class="py-1.5 px-0.5 rounded-md text-[9px] font-medium bg-studio-card hover:bg-studio-hover border border-studio-border text-zinc-300 transition leading-tight">
+          Free<span class="block text-[8px] opacity-75 font-mono">[F]</span>
         </button>
-        <button id="tool-select" title="Inspect, Edit & Drag Props" class="py-1.5 px-1 rounded-md text-[10px] font-medium bg-studio-card hover:bg-studio-hover border border-studio-border text-zinc-300 transition">
-          Insp
+        <button id="tool-select" title="Inspect & Select Mode [V]" class="py-1.5 px-0.5 rounded-md text-[9px] font-medium bg-studio-card hover:bg-studio-hover border border-studio-border text-zinc-300 transition leading-tight">
+          Insp<span class="block text-[8px] opacity-75 font-mono">[V]</span>
         </button>
-        <button id="tool-erase" title="Erase Grid or Free Props" class="py-1.5 px-1 rounded-md text-[10px] font-medium bg-studio-card hover:bg-studio-hover border border-studio-border text-zinc-300 transition">
-          Erase
+        <button id="tool-erase" title="Delete / Eraser Mode [X] — Click or Drag to Delete" class="py-1.5 px-0.5 rounded-md text-[9px] font-medium bg-studio-card hover:bg-studio-hover border border-studio-border text-zinc-300 transition leading-tight">
+          Del<span class="block text-[8px] opacity-75 font-mono">[X]</span>
         </button>
-        <button id="tool-pin" title="Place Figcraft Callout Anchor Pins (1–4)" class="py-1.5 px-1 rounded-md text-[10px] font-medium bg-studio-card hover:bg-studio-hover border border-studio-border text-zinc-300 transition">
-          📌Pin
+        <button id="tool-pin" title="Place Figcraft Callout Anchor Pins (1–4)" class="py-1.5 px-0.5 rounded-md text-[9px] font-medium bg-studio-card hover:bg-studio-hover border border-studio-border text-zinc-300 transition leading-tight">
+          📌<span class="block text-[8px] opacity-75 font-mono">Pin</span>
         </button>
-        <button id="tool-rotate" title="Rotate 90° (R)" class="py-1.5 px-1 rounded-md text-[10px] font-medium bg-studio-card hover:bg-studio-hover border border-studio-border text-zinc-200 transition">
-          ↻<span id="rot-label">0°</span>
+        <button id="tool-rotate" title="Rotate 90° [R]" class="py-1.5 px-0.5 rounded-md text-[9px] font-medium bg-studio-card hover:bg-studio-hover border border-studio-border text-zinc-200 transition leading-tight">
+          ↻<span id="rot-label" class="block text-[8px] opacity-80 font-mono">0°</span>
         </button>
       </div>
 
@@ -519,25 +531,30 @@
         </span>
         <input id="ed-prefab-name" type="text" value="Custom Building 1" placeholder="Building Name..." class="bg-studio-card border border-studio-border rounded-md px-2.5 py-1 text-xs text-white font-medium w-48 outline-none focus:border-emerald-500" />
         <div class="flex items-center gap-1.5 pl-2 border-l border-studio-border text-xs text-zinc-300">
-          <span class="text-[11px] text-zinc-400">Footprint:</span>
-          <select id="ed-foot-w" class="bg-studio-card border border-studio-border rounded px-1.5 py-1 text-xs text-white outline-none focus:border-emerald-500">
-            <option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option>
+          <select id="ed-placement-mode" class="bg-studio-card border border-studio-border rounded px-1.5 py-1 text-xs text-emerald-300 font-medium outline-none focus:border-emerald-500">
+            <option value="grid">Grid Tile</option>
+            <option value="free">Free Prop</option>
           </select>
-          <span class="text-zinc-500">×</span>
-          <select id="ed-foot-d" class="bg-studio-card border border-studio-border rounded px-1.5 py-1 text-xs text-white outline-none focus:border-emerald-500">
-            <option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option>
-          </select>
-          <span class="text-[11px] text-zinc-400">tiles</span>
+          <div id="ed-grid-dims-wrap" class="flex items-center gap-1">
+            <select id="ed-foot-w" class="bg-studio-card border border-studio-border rounded px-1.5 py-1 text-xs text-white outline-none focus:border-emerald-500">
+              <option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option>
+            </select>
+            <span class="text-zinc-500">×</span>
+            <select id="ed-foot-d" class="bg-studio-card border border-studio-border rounded px-1.5 py-1 text-xs text-white outline-none focus:border-emerald-500">
+              <option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option>
+            </select>
+            <span class="text-[11px] text-zinc-400">tiles</span>
+          </div>
         </div>
       </div>
 
       <div class="flex items-center gap-2">
-        <button id="ed-btn-import-prefab" title="Import a .prefab.zip custom building" class="text-xs px-2.5 py-1.5 rounded-md bg-studio-card hover:bg-studio-hover border border-studio-border text-zinc-200 transition">Import .prefab.zip</button>
+        <button id="ed-btn-import-prefab" title="Import a .prefab.zip custom building" class="text-xs px-2 py-1.5 rounded-md bg-studio-card hover:bg-studio-hover border border-studio-border text-zinc-200 transition">Import .prefab.zip</button>
         <input type="file" id="ed-prefab-file-input" accept=".zip,.prefab.zip" class="hidden" />
-        <button id="ed-btn-export-prefab" title="Export this building as a shareable .prefab.zip" class="text-xs px-2.5 py-1.5 rounded-md bg-studio-card hover:bg-studio-hover border border-studio-border text-emerald-300 transition">Export .prefab.zip</button>
-        <button id="ed-btn-new" class="text-xs px-2.5 py-1.5 rounded-md bg-studio-card hover:bg-studio-hover border border-studio-border text-zinc-300 transition">Clear / New</button>
-        <button id="ed-btn-save-server" title="Save custom building to shared Express server" class="text-xs px-3 py-1.5 rounded-md bg-sky-600 hover:bg-sky-500 text-white font-display font-semibold transition">Save to Server</button>
-        <button id="ed-btn-save" class="text-xs px-3.5 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white font-display font-semibold transition">Save Prefab to Map</button>
+        <button id="ed-btn-export-prefab" title="Export this building as a shareable .prefab.zip" class="text-xs px-2 py-1.5 rounded-md bg-studio-card hover:bg-studio-hover border border-studio-border text-emerald-300 transition">Export .prefab.zip</button>
+        <button id="ed-btn-new" class="text-xs px-2 py-1.5 rounded-md bg-studio-card hover:bg-studio-hover border border-studio-border text-zinc-300 transition">Clear</button>
+        <button id="ed-btn-save" title="Save locally to Custom palette" class="text-xs px-2.5 py-1.5 rounded-md bg-studio-card hover:bg-studio-hover border border-studio-border text-zinc-200 transition">Save Local</button>
+        <button id="ed-btn-save-server" title="Save calibrated custom building permanently to server" class="text-xs px-3.5 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white font-display font-semibold transition shadow-sm">Save Custom Building to Server</button>
         <button id="ed-btn-close" class="text-xs px-2.5 py-1.5 rounded-md bg-studio-card hover:bg-zinc-700 border border-studio-border text-zinc-200 transition">Close</button>
       </div>
     </div>
@@ -578,7 +595,7 @@
           <div class="space-y-1.5">
             <div class="flex items-center justify-between">
               <span class="text-[11px] font-medium text-zinc-300">Position</span>
-              <button id="ed-drop-floor" class="text-[10px] px-2 py-0.5 rounded bg-studio-card hover:bg-studio-hover border border-studio-border text-emerald-400 transition">Drop to Floor</button>
+              <button id="ed-drop-floor" class="text-[10px] px-2 py-0.5 rounded bg-studio-card hover:bg-studio-hover border border-studio-border text-emerald-400 transition">Snap to Floor & Center</button>
             </div>
             <div class="flex items-center gap-2"><span class="text-[10px] font-mono text-rose-400 w-3">X</span><input type="range" id="ed-px" min="-2.5" max="2.5" step="0.05" value="0" /><input type="number" id="ed-px-num" step="0.05" value="0" /></div>
             <div class="flex items-center gap-2"><span class="text-[10px] font-mono text-emerald-400 w-3">Y</span><input type="range" id="ed-py" min="-0.5" max="3.0" step="0.05" value="0" /><input type="number" id="ed-py-num" step="0.05" value="0" /></div>
@@ -617,6 +634,49 @@
         </div>
       </aside>
     </div>
+  </div>
+
+  <!-- OPEN SERVER PROJECT MODAL -->
+  <div id="open-project-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-40 hidden items-center justify-center p-4">
+    <div class="w-full max-w-xl bg-studio-panel border border-studio-border rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[80vh]">
+      <div class="px-4 py-3 border-b border-studio-border flex items-center justify-between">
+        <div>
+          <h2 class="font-display font-semibold text-sm text-white">Open Server Project</h2>
+          <p class="text-[11px] text-zinc-400">Load a saved project from the shared Express server</p>
+        </div>
+        <button id="btn-close-open-modal" class="text-zinc-400 hover:text-white text-sm px-2 py-1">✕</button>
+      </div>
+      <div id="server-projects-list" class="p-4 space-y-2 overflow-y-auto flex-1"></div>
+    </div>
+  </div>
+
+  <!-- LOGIN AUTH OVERLAY -->
+  <div id="login-modal" class="fixed inset-0 bg-studio-bg/95 backdrop-blur-md z-50 hidden items-center justify-center p-4">
+    <form id="login-form" class="w-full max-w-xs bg-studio-panel border border-studio-border rounded-xl p-5 shadow-2xl space-y-4">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-lg bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 font-display font-bold text-sm">
+          3D
+        </div>
+        <div>
+          <h2 class="font-display font-semibold text-sm text-white">Studio Sign In</h2>
+          <p class="text-[11px] text-zinc-400">A3 Isometric Calendar Studio</p>
+        </div>
+      </div>
+      <div class="space-y-2.5">
+        <div>
+          <label class="text-[11px] text-zinc-400 block mb-1">Username</label>
+          <input id="login-username" type="text" required autocomplete="username" value="admin" class="w-full bg-studio-card border border-studio-border rounded-md px-3 py-2 text-xs text-white outline-none focus:border-emerald-500" />
+        </div>
+        <div>
+          <label class="text-[11px] text-zinc-400 block mb-1">Password</label>
+          <input id="login-password" type="password" required autocomplete="current-password" placeholder="Enter password…" class="w-full bg-studio-card border border-studio-border rounded-md px-3 py-2 text-xs text-white outline-none focus:border-emerald-500" />
+        </div>
+      </div>
+      <p id="login-error" class="hidden text-[11px] text-rose-400 bg-rose-950/50 border border-rose-800/60 rounded px-2.5 py-1.5"></p>
+      <button type="submit" class="w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-display font-semibold text-xs transition shadow-md">
+        Unlock Studio
+      </button>
+    </form>
   </div>
 
   <!-- Toast Notification -->

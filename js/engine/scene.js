@@ -122,6 +122,10 @@ export const selectionBox = new THREE.Mesh(
 selectionBox.visible = false;
 scene.add(selectionBox);
 
+export const eraseHighlightBox = new THREE.BoxHelper(new THREE.Mesh(), 0xef4444);
+eraseHighlightBox.visible = false;
+scene.add(eraseHighlightBox);
+
 let raycastPlane = null;
 export function getRaycastPlane() {
   return raycastPlane;
@@ -306,6 +310,7 @@ export function exportHighResPNG({ width, height, filename }) {
   const prevGhost = ghostGroup.visible;
   const prevRing = selectionRing.visible;
   const prevBox = selectionBox.visible;
+  const prevErase = eraseHighlightBox.visible;
   const prevPR = renderer.getPixelRatio();
   const prevSize = new THREE.Vector2();
   renderer.getSize(prevSize);
@@ -314,6 +319,7 @@ export function exportHighResPNG({ width, height, filename }) {
   ghostGroup.visible = false;
   selectionRing.visible = false;
   selectionBox.visible = false;
+  eraseHighlightBox.visible = false;
 
   try {
     // Force pixelRatio to 1 before resizing so 300 DPI renders stay within WebGL drawingBuffer limits
@@ -334,6 +340,7 @@ export function exportHighResPNG({ width, height, filename }) {
     ghostGroup.visible = prevGhost;
     selectionRing.visible = prevRing;
     selectionBox.visible = prevBox;
+    eraseHighlightBox.visible = prevErase;
     renderer.render(scene, camera);
   }
 }
@@ -343,6 +350,7 @@ export function exportPinGuidePNG({ width, height, filename, pins = [] }) {
   const prevGhost = ghostGroup.visible;
   const prevRing = selectionRing.visible;
   const prevBox = selectionBox.visible;
+  const prevErase = eraseHighlightBox.visible;
   const prevPR = renderer.getPixelRatio();
   const prevSize = new THREE.Vector2();
   renderer.getSize(prevSize);
@@ -351,6 +359,7 @@ export function exportPinGuidePNG({ width, height, filename, pins = [] }) {
   ghostGroup.visible = false;
   selectionRing.visible = false;
   selectionBox.visible = false;
+  eraseHighlightBox.visible = false;
 
   try {
     renderer.setPixelRatio(1);

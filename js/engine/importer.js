@@ -202,9 +202,14 @@ export async function handle3DFiles(fileList) {
           files: bundleFiles,
           transform: null,
         },
-        { select: true, silent: false }
+        { select: false, silent: true }
       );
+      const storedEntry = state.importedFiles.get(id);
+      emit('model:uploaded', storedEntry);
+      emit('palette:refresh');
       emit('project:dirty');
+      emit('editor:openWithModel', id);
+      showToast(`Uploaded "${cleanName}" — calibrate footprint & scale in Building Editor`);
     } catch (err) {
       console.error(err);
       showToast(`Failed to import: ${mf.name}`);
