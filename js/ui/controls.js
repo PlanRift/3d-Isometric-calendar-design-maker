@@ -1,0 +1,397 @@
+import { EXPORT_PRESETS, BG_SWATCHES, CALENDAR_SHEETS } from '../config/catalog.js';
+import { state, importedModels, customPrefabs } from '../state.js';
+import {
+  sunLight,
+  gridLinesGroup,
+  updateCameraTransform,
+  updateSunPosition,
+  applyTheme,
+  applyBackgroundMode,
+  exportHighResPNG,
+  exportPinGuidePNG,
+} from '../engine/scene.js';
+import {
+  pushUndo,
+  rebuildIsland,
+  clearMap,
+  undo,
+  redo,
+  updateTerrainColors,
+  resetTerrainColorsToTheme,
+  applyLayerVisibility,
+  switchSheet,
+  cloneCurrentSheetTo,
+} from '../engine/mapManager.js';
+import { exportProjectBundle, importProjectFile } from '../io/bundleManager.js';
+import { saveProjectToServer, loadProjectFromServerFlow } from '../io/serverSync.js';
+import { clearAutoSave } from '../io/persistence.js';
+import { loadPresetTK, loadPresetSD } from '../presets/layouts.js';
+import { showToast } from './toast.js';
+import { on, emit } from '../events.js';
+
+function updateExportReadout() {
+  const finalW = Math.round(state.exportWidth * state.exportScale);
+  const finalH = Math.round(state.exportHeight * state.exportScale);
+  const el = document.getElementById('export-final-res');
+  if (el) el.textContent = `Output: ${finalW} × ${finalH} px`;
+}
+
+function syncBackgroundModeUI() {
+  document.querySelectorAll('.bg-mode-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.bgMode === state.bgMode);
+  });
+  document.getElementById('bg-solid-controls').classList.toggle('hidden', state.bgMode !== 'solid');
+  document.getElementById('bg-gradient-controls').classList.toggle('hidden', state.bgMode !== 'gradient');
+  document.getElementById('bg-transparent-note').classList.toggle('hidden', state.bgMode !== 'transparent');
+}
+
+function syncAllControlInputs() {
+  syncBackgroundModeUI();
+  document.getElementById('bg-color').value = state.bgColor;
+  document.getElementById('bg-color-hex').textContent = state.bgColor;
+  document.getElementById('bg-grad-top').value = state.bgGradientTop;
+  document.getElementById('bg-grad-bottom').value = state.bgGradientBottom;
+
+  document.getElementById('export-preset').value = state.exportPreset;
+  document.getElementById('export-w-input').value = state.exportWidth;
+  document.getElementById('export-h-input').value = state.exportHeight;
+  document.querySelectorAll('.scale-btn').forEach(b => {
+    b.classList.toggle('active', parseInt(b.dataset.scale, 10) === state.exportScale);
+  });
+  updateExportReadout();
+}
+
+function syncSheetTabsUI() {
+  document.querySelectorAll('.sheet-tab-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.sheet === state.activeSheetId);
+  });
+  const cloneSelect = document.getElementById('clone-sheet-target');
+  if (cloneSelect && cloneSelect.value === state.activeSheetId) {
+    const idx = CALENDAR_SHEETS.findIndex(s => s.id === state.activeSheetId);
+    const next = CALENDAR_SHEETS[(idx + 1) % CALENDAR_SHEETS.length];
+    if (next) cloneSelect.value = next.id;
+  }
+}
+
+export function initControls() {
+  on('controls:sync', syncAllControlInputs);
+  on('sheets:sync', syncSheetTabsUI);
+
+  // 6-Sheet Calendar Tabs & Clone Sheet
+  document.querySelectorAll('.sheet-tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => switchSheet(btn.dataset.sheet));
+  });
+  document.getElementById('btn-clone-sheet').addEventListener('click', () => {
+    const targetId = document.getElementById('clone-sheet-target').value;
+    if (targetId === state.activeSheetId) {
+      showToast('Pick a different destination sheet to clone into');
+      return;
+    }
+    cloneCurrentSheetTo(targetId);
+  });
+  syncSheetTabsUI();
+
+  // Layer Visibility Toggles
+  document.querySelectorAll('.layer-toggle-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const layer = btn.dataset.layer;
+      if (!(layer in state.layers)) return;
+      state.layers[layer] = !state.layers[layer];
+      btn.classList.toggle('off', !state.layers[layer]);
+      const eye = btn.querySelector('.layer-eye');
+      if (eye) eye.textContent = state.layers[layer] ? '👁' : '🚫';
+      applyLayerVisibility();
+    });
+  });
+
+  document.getElementById('btn-open-editor').addEventListener('click', () => emit('editor:open', null));
+
+  // New / Reset Project (top bar)
+  document.getElementById('btn-new-project').addEventListener('click', async () => {
+    if (!window.confirm('Start a new project? This will clear your current scene and auto-saved state.')) return;
+    await clearAutoSave();
+    importedModels.clear();
+    state.importedFiles.clear();
+    customPrefabs.clear();
+    state.sheets = {};
+    state.activeSheetId = 'sheet_01';
+    state.undoStack.length = 0;
+    state.redoStack.length = 0;
+    state.bgMode = 'solid';
+    state.exportPreset = 'a3_portrait_300';
+    state.exportWidth = 3508;
+    state.exportHeight = 4961;
+    state.exportScale = 1;
+    state.camTarget.set(0, 0, 0);
+    state.camZoom = 0.95;
+    updateCameraTransform();
+    rebuildIsland(16, 16, false);
+    clearMap(false);
+    applyTheme('tk');
+    syncAllControlInputs();
+    syncSheetTabsUI();
+    emit('viewport:aspect');
+    emit('palette:refresh');
+    showToast('Started a new project');
+  });
+
+  // Island Size
+  document.querySelectorAll('.island-quick').forEach(b => {
+    b.addEventListener('click', () => {
+      pushUndo();
+      rebuildIsland(parseInt(b.dataset.w, 10), parseInt(b.dataset.d, 10), true);
+      emit('project:dirty');
+      showToast(`Island resized to ${state.islandW}×${state.islandD}`);
+    });
+  });
+
+  document.getElementById('btn-apply-island').addEventListener('click', () => {
+    pushUndo();
+    rebuildIsland(
+      parseInt(document.getElementById('island-w-input').value, 10) || 16,
+      parseInt(document.getElementById('island-d-input').value, 10) || 16,
+      true
+    );
+    emit('project:dirty');
+    showToast(`Island resized to ${state.islandW}×${state.islandD}`);
+  });
+
+  // Terrain Colors
+  document.getElementById('terrain-grass-color').addEventListener('input', e => {
+    updateTerrainColors({ grass: e.target.value });
+  });
+  document.getElementById('terrain-soil-color').addEventListener('input', e => {
+    updateTerrainColors({ soil: e.target.value });
+  });
+  document.getElementById('terrain-plaza-color').addEventListener('input', e => {
+    updateTerrainColors({ plaza: e.target.value });
+  });
+  document.getElementById('btn-reset-terrain-colors').addEventListener('click', resetTerrainColorsToTheme);
+
+  // Themes & Lighting
+  document.getElementById('theme-tk').addEventListener('click', () => {
+    applyTheme('tk');
+    emit('project:dirty');
+  });
+  document.getElementById('theme-sd').addEventListener('click', () => {
+    applyTheme('sd');
+    emit('project:dirty');
+  });
+
+  document.getElementById('sun-angle').addEventListener('input', e => {
+    document.getElementById('sun-angle-val').textContent = `${e.target.value}°`;
+    updateSunPosition(parseFloat(e.target.value));
+  });
+
+  document.getElementById('shadow-int').addEventListener('input', e => {
+    document.getElementById('shadow-int-val').textContent = parseFloat(e.target.value).toFixed(1);
+    sunLight.intensity = parseFloat(e.target.value);
+  });
+
+  // Background Mode & Swatches
+  const swatchContainer = document.getElementById('bg-swatches');
+  swatchContainer.innerHTML = '';
+  BG_SWATCHES.forEach(sw => {
+    const btn = document.createElement('button');
+    btn.className = 'bg-swatch';
+    btn.style.backgroundColor = sw.hex;
+    btn.title = `${sw.name} (${sw.hex})`;
+    btn.addEventListener('click', () => {
+      state.bgMode = 'solid';
+      state.bgColor = sw.hex;
+      document.getElementById('bg-color').value = sw.hex;
+      document.getElementById('bg-color-hex').textContent = sw.hex;
+      syncBackgroundModeUI();
+      applyBackgroundMode();
+      emit('project:dirty');
+    });
+    swatchContainer.appendChild(btn);
+  });
+
+  document.querySelectorAll('.bg-mode-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.bgMode = btn.dataset.bgMode;
+      syncBackgroundModeUI();
+      applyBackgroundMode();
+      emit('project:dirty');
+    });
+  });
+
+  document.getElementById('bg-color').addEventListener('input', e => {
+    state.bgColor = e.target.value;
+    document.getElementById('bg-color-hex').textContent = e.target.value;
+    if (state.bgMode !== 'solid') {
+      state.bgMode = 'solid';
+      syncBackgroundModeUI();
+    }
+    applyBackgroundMode();
+    emit('project:dirty');
+  });
+
+  document.getElementById('bg-grad-top').addEventListener('input', e => {
+    state.bgGradientTop = e.target.value;
+    applyBackgroundMode();
+    emit('project:dirty');
+  });
+  document.getElementById('bg-grad-bottom').addEventListener('input', e => {
+    state.bgGradientBottom = e.target.value;
+    applyBackgroundMode();
+    emit('project:dirty');
+  });
+  syncBackgroundModeUI();
+
+  // Starter Presets
+  document.getElementById('preset-tk').addEventListener('click', () => {
+    loadPresetTK();
+    emit('project:dirty');
+  });
+  document.getElementById('preset-sd').addEventListener('click', () => {
+    loadPresetSD();
+    emit('project:dirty');
+  });
+  document.getElementById('preset-clear').addEventListener('click', () => {
+    clearMap(true);
+    showToast('Map cleared');
+  });
+
+  // Guides & Camera
+  document.getElementById('toggle-safezone').addEventListener('change', e => {
+    state.showSafeZone = e.target.checked;
+    document.getElementById('safe-zone-overlay').style.opacity = state.showSafeZone ? '1' : '0';
+  });
+
+  document.getElementById('toggle-grid').addEventListener('change', e => {
+    state.showGrid = e.target.checked;
+    gridLinesGroup.visible = state.showGrid;
+  });
+
+  document.getElementById('toggle-pins').addEventListener('change', e => {
+    state.showPins = e.target.checked;
+    emit('pins:project');
+  });
+
+  document.getElementById('btn-undo').addEventListener('click', () => {
+    undo();
+    emit('project:dirty');
+  });
+  document.getElementById('btn-redo').addEventListener('click', () => {
+    redo();
+    emit('project:dirty');
+  });
+  document.getElementById('btn-reset-cam').addEventListener('click', () => {
+    state.camTarget.set(0, 0, 0);
+    state.camZoom = 0.95;
+    updateCameraTransform();
+    emit('project:dirty');
+  });
+
+  // Project Bundle (.cal3d.zip) & Legacy JSON Save / Load
+  document.getElementById('btn-export-bundle').addEventListener('click', exportProjectBundle);
+
+  const bundleInput = document.getElementById('bundle-file-input');
+  document.getElementById('btn-import-bundle').addEventListener('click', () => bundleInput.click());
+  bundleInput.addEventListener('change', async e => {
+    const f = e.target.files[0];
+    if (!f) return;
+    await importProjectFile(f);
+    e.target.value = '';
+  });
+
+  // Shared Express Server Save / Load
+  document.getElementById('btn-save-server').addEventListener('click', async () => {
+    const name = window.prompt('Project name on server:', 'calendar-2027');
+    if (!name || !name.trim()) return;
+    await saveProjectToServer(name.trim());
+  });
+  document.getElementById('btn-load-server').addEventListener('click', loadProjectFromServerFlow);
+
+  // Output Resolution Presets, Custom W×H & Scale Multiplier
+  const presetEl = document.getElementById('export-preset');
+  const wInput = document.getElementById('export-w-input');
+  const hInput = document.getElementById('export-h-input');
+
+  presetEl.addEventListener('change', e => {
+    const val = e.target.value;
+    state.exportPreset = val;
+    const found = EXPORT_PRESETS.find(p => p.id === val);
+    if (found) {
+      state.exportWidth = found.width;
+      state.exportHeight = found.height;
+      wInput.value = found.width;
+      hInput.value = found.height;
+    }
+    updateExportReadout();
+    emit('viewport:aspect');
+    emit('project:dirty');
+  });
+
+  const applyCustomSize = () => {
+    const w = Math.max(256, Math.min(8192, parseInt(wInput.value, 10) || state.exportWidth));
+    const h = Math.max(256, Math.min(8192, parseInt(hInput.value, 10) || state.exportHeight));
+    state.exportPreset = 'custom';
+    presetEl.value = 'custom';
+    state.exportWidth = w;
+    state.exportHeight = h;
+    updateExportReadout();
+    emit('viewport:aspect');
+    emit('project:dirty');
+  };
+  wInput.addEventListener('change', applyCustomSize);
+  hInput.addEventListener('change', applyCustomSize);
+
+  document.querySelectorAll('.scale-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.exportScale = parseInt(btn.dataset.scale, 10) || 1;
+      document.querySelectorAll('.scale-btn').forEach(b => {
+        b.classList.toggle('active', parseInt(b.dataset.scale, 10) === state.exportScale);
+      });
+      updateExportReadout();
+      emit('project:dirty');
+    });
+  });
+  updateExportReadout();
+
+  // High-Res PNG Export (Clean only)
+  document.getElementById('btn-export-png').addEventListener('click', () => {
+    const width = Math.round(state.exportWidth * state.exportScale);
+    const height = Math.round(state.exportHeight * state.exportScale);
+    const suffix = state.bgMode === 'transparent' ? '-transparent' : '';
+    const sheetCode = CALENDAR_SHEETS.find(s => s.id === state.activeSheetId)?.code || '01';
+    const filename = `sheet${sheetCode}-${state.theme}-${width}x${height}${suffix}.png`;
+
+    showToast(`Rendering ${width} × ${height} PNG...`);
+    setTimeout(() => {
+      try {
+        exportHighResPNG({ width, height, filename });
+        showToast(`Exported ${width} × ${height} PNG!`);
+      } catch (err) {
+        console.error(err);
+        showToast('Export failed — try a smaller scale or resolution');
+      }
+    }, 60);
+  });
+
+  // High-Res Clean + Pin Guide PNG Export
+  document.getElementById('btn-export-png-with-pins').addEventListener('click', () => {
+    const width = Math.round(state.exportWidth * state.exportScale);
+    const height = Math.round(state.exportHeight * state.exportScale);
+    const suffix = state.bgMode === 'transparent' ? '-transparent' : '';
+    const sheetCode = CALENDAR_SHEETS.find(s => s.id === state.activeSheetId)?.code || '01';
+    const cleanFile = `sheet${sheetCode}-${state.theme}-${width}x${height}${suffix}.png`;
+    const guideFile = `sheet${sheetCode}-${state.theme}-${width}x${height}-pin-guide.png`;
+
+    showToast(`Rendering Clean + Pin Guide (${width} × ${height})...`);
+    setTimeout(() => {
+      try {
+        exportHighResPNG({ width, height, filename: cleanFile });
+        setTimeout(() => {
+          exportPinGuidePNG({ width, height, filename: guideFile, pins: state.pins });
+          showToast(`Exported Clean PNG + Pin Guide (${state.pins.length} pins)!`);
+        }, 250);
+      } catch (err) {
+        console.error(err);
+        showToast('Export failed — try a smaller scale or resolution');
+      }
+    }, 60);
+  });
+}

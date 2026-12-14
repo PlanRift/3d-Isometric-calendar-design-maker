@@ -1,0 +1,2 @@
+# Enforce LF line endings across macOS and Windows
+* text=auto eol=lf

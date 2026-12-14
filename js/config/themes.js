@@ -1,0 +1,26 @@
+export const THEMES = {
+  tk: {
+    background: '#eef2e6',
+    gradientTop: '#e8f1f5',
+    gradientBottom: '#f7f5ee',
+    grass: '#a8cf7a',
+    soil: '#8c6d4f',
+    plaza: '#ded9cc',
+    hemiColor: '#fffdf5',
+    hemiIntensity: 0.9,
+    sunColor: '#fff3d6',
+    sunIntensity: 1.35,
+  },
+  sd: {
+    background: '#e8e4d8',
+    gradientTop: '#e3ecf2',
+    gradientBottom: '#f2ece0',
+    grass: '#93b56c',
+    soil: '#7c6148',
+    plaza: '#d4cec0',
+    hemiColor: '#f5f7fa',
+    hemiIntensity: 0.8,
+    sunColor: '#fff8eb',
+    sunIntensity: 1.55,
+  },
+};

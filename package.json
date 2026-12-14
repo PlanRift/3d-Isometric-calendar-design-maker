@@ -1,0 +1,13 @@
+{
+  "name": "a3-isometric-calendar-studio",
+  "version": "1.0.0",
+  "description": "3D Isometric Calendar Studio with multi-sheet projects, custom building editor, and shared Express storage",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}

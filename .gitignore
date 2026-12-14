@@ -1,0 +1,19 @@
+# Dependencies
+node_modules/
+
+# OS metadata
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Environment secrets
+.env
+.env.local
+
+# Runtime shared server data (keep empty folder placeholders)
+data/prefabs/*
+!data/prefabs/.gitkeep
+data/projects/*
+!data/projects/.gitkeep
+data/models/*
+!data/models/.gitkeep
