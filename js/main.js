@@ -1,5 +1,5 @@
 import { state } from './state.js';
-import { scene, camera, renderer } from './engine/scene.js';
+import { scene, camera, renderer, animateWaterAndEffects } from './engine/scene.js';
 import { rebuildGhost } from './engine/mapManager.js';
 import { loadPresetTK } from './presets/layouts.js';
 import { initPersistence, restoreAutoSave } from './io/persistence.js';
@@ -24,11 +24,12 @@ function handleResize() {
   if (state.editorOpen) resizeEditorViewport();
 }
 
-function animate() {
+function animate(now) {
   requestAnimationFrame(animate);
   if (state.editorOpen) {
     renderEditorFrame();
   } else {
+    animateWaterAndEffects((now || 0) * 0.001);
     renderer.render(scene, camera);
   }
 }

@@ -25,6 +25,7 @@ export function setTool(tool) {
   document.getElementById('tool-erase').className = cls(tool === 'erase', 'rose');
   document.getElementById('tool-pin').className = cls(tool === 'pin', 'violet');
   rebuildGhost();
+  emit('tool:changed', tool);
 }
 
 export function rotateSelection() {

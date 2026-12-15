@@ -207,4 +207,206 @@ export const LARGE_BUILDING_BUILDERS = {
       g.add(box(0.28, 0.26, 0.05, '#6ea8c4', wx, 0.42, 0.84, 0.35))
     );
   },
+
+  // 2x2 Glass Butterfly Dome
+  butterfly_dome(g) {
+    g.add(box(1.9, 0.06, 1.9, '#dce3d5', 0, 0.03, 0));
+    g.add(cyl(0.84, 0.88, 0.14, 14, '#8b9b8e', 0, 0.12, 0));
+    // Inner tropical flora
+    g.add(sph(0.26, '#4ea84f', -0.25, 0.36, -0.18));
+    g.add(sph(0.22, '#6cc464', 0.24, 0.32, 0.2));
+    g.add(sph(0.14, '#f472b6', 0.05, 0.26, -0.22));
+    g.add(sph(0.14, '#facc15', -0.18, 0.26, 0.22));
+    // Translucent glass dome hemisphere
+    const dome = new THREE.Mesh(
+      new THREE.SphereGeometry(0.82, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2),
+      getMat('#d4f1f9', 0.18, 0.1, 0.48)
+    );
+    dome.position.set(0, 0.18, 0);
+    g.add(dome);
+    // Entrance arch
+    g.add(box(0.38, 0.36, 0.22, '#64748b', 0, 0.24, 0.82));
+    g.add(box(0.26, 0.28, 0.24, '#bae6fd', 0, 0.2, 0.83, 0.25, 0.65));
+  },
+
+  // 2x2 Park Amphitheater
+  park_amphitheater(g) {
+    g.add(box(1.92, 0.06, 1.92, '#d9d4c5', 0, 0.03, 0));
+    // Wooden stage
+    g.add(box(1.1, 0.16, 0.56, '#a87647', 0, 0.12, -0.58));
+    g.add(box(1.18, 0.52, 0.08, '#7899a0', 0, 0.42, -0.84));
+    // Tiered stone seating steps
+    g.add(box(1.52, 0.12, 0.26, '#c7c1b3', 0, 0.1, 0.08));
+    g.add(box(1.68, 0.22, 0.26, '#bab4a6', 0, 0.15, 0.4));
+    g.add(box(1.82, 0.32, 0.26, '#aca697', 0, 0.2, 0.72));
+  },
+
+  // 2x1 Camping Tent Area
+  camping_tent_area(g) {
+    g.add(box(1.9, 0.04, 0.92, '#9bc472', 0, 0.02, 0));
+    // Two A-frame tents
+    const t1 = cone(0.42, 0.48, 3, '#f59e0b', -0.48, 0.26, 0, Math.PI / 6);
+    const t2 = cone(0.38, 0.44, 3, '#38bdf8', 0.46, 0.24, -0.05, Math.PI / 6);
+    g.add(t1, t2);
+    // Campfire ring
+    g.add(cyl(0.16, 0.18, 0.06, 8, '#78716c', 0.02, 0.05, 0.18));
+    g.add(cone(0.09, 0.18, 6, '#f97316', 0.02, 0.16, 0.18));
+  },
+
+  // 2x1 Wooden Park Musala
+  park_musala_wood(g) {
+    g.add(box(1.86, 0.06, 0.9, '#d6ccb5', 0, 0.03, 0));
+    g.add(box(1.54, 0.14, 0.74, '#9c6b43', 0, 0.12, 0));
+    [[-0.7, -0.32], [0.7, -0.32], [-0.7, 0.32], [0.7, 0.32]].forEach(([px, pz]) =>
+      g.add(box(0.07, 0.56, 0.07, '#6e4726', px, 0.44, pz))
+    );
+    g.add(box(1.66, 0.12, 0.86, '#7899a0', 0, 0.76, 0));
+    g.add(cone(0.62, 0.34, 4, '#5a7d84', 0, 0.98, 0));
+    g.add(cyl(0.015, 0.025, 0.14, 6, '#eab308', 0, 1.2, 0));
+  },
+
+  // 2x1 Park Ticket Gate
+  park_ticket_gate(g) {
+    g.add(box(1.9, 0.04, 0.9, '#dfd8c8', 0, 0.02, 0));
+    // Timber arch pillars & sign beam
+    g.add(box(0.14, 0.78, 0.14, '#7c5335', -0.78, 0.41, 0));
+    g.add(box(0.14, 0.78, 0.14, '#7c5335', 0.78, 0.41, 0));
+    g.add(box(1.82, 0.2, 0.2, '#5c8a72', 0, 0.86, 0));
+    g.add(box(1.2, 0.1, 0.22, '#fef3c7', 0, 0.86, 0));
+    // Ticket booth
+    g.add(box(0.46, 0.44, 0.44, '#f5efe0', -0.5, 0.24, 0.06));
+    g.add(box(0.28, 0.18, 0.04, '#7dd3fc', -0.5, 0.3, 0.29, 0.3));
+  },
+
+  // 2x2 Community / Village Hall (Balai Desa)
+  village_hall(g) {
+    g.add(box(1.92, 0.08, 1.92, '#dcd5c7', 0, 0.04, 0));
+    g.add(box(1.66, 0.62, 1.46, '#f6f0e2', 0, 0.39, -0.08));
+    // Pendopo front pillars
+    [-0.68, -0.24, 0.24, 0.68].forEach(px => g.add(box(0.08, 0.62, 0.08, '#7c4e2d', px, 0.39, 0.74)));
+    // Joglo layered terracotta roof
+    g.add(cone(1.38, 0.42, 4, '#c46a49', 0, 0.9, 0));
+    g.add(cone(0.74, 0.36, 4, '#a85537', 0, 1.24, 0));
+  },
+
+  // 2x2 Fenced Cattle Barn
+  cattle_barn(g) {
+    g.add(box(1.92, 0.05, 1.92, '#b8a07a', 0, 0.025, 0));
+    // Barn structure at rear
+    g.add(box(1.68, 0.66, 0.86, '#a34836', 0, 0.38, -0.44));
+    g.add(box(1.78, 0.14, 0.96, '#7c3224', 0, 0.78, -0.44));
+    g.add(box(0.42, 0.44, 0.05, '#f5f0e6', 0, 0.27, 0.0));
+    // Wooden paddock fence in front
+    g.add(box(1.82, 0.05, 0.05, '#8c5e38', 0, 0.22, 0.86));
+    g.add(box(0.05, 0.05, 0.88, '#8c5e38', -0.88, 0.22, 0.44));
+    g.add(box(0.05, 0.05, 0.88, '#8c5e38', 0.88, 0.22, 0.44));
+    // Two stylized cows
+    [[-0.36, 0.42], [0.34, 0.48]].forEach(([cx, cz]) => {
+      g.add(box(0.24, 0.18, 0.36, '#f8fafc', cx, 0.18, cz));
+      g.add(box(0.14, 0.12, 0.14, '#334155', cx, 0.22, cz + 0.18));
+    });
+  },
+
+  // 2x1 Goat & Chicken Coop
+  goat_chicken_coop(g) {
+    g.add(box(1.88, 0.04, 0.9, '#b8a27c', 0, 0.02, 0));
+    g.add(box(0.84, 0.44, 0.62, '#b07b4c', -0.42, 0.26, -0.06));
+    g.add(box(0.92, 0.1, 0.72, '#8c5930', -0.42, 0.52, -0.06));
+    // Fenced pen
+    g.add(box(0.88, 0.04, 0.04, '#8c5e38', 0.44, 0.2, 0.36));
+    g.add(box(0.88, 0.04, 0.04, '#8c5e38', 0.44, 0.2, -0.36));
+    g.add(box(0.04, 0.04, 0.74, '#8c5e38', 0.86, 0.2, 0));
+    g.add(box(0.18, 0.14, 0.24, '#e5e7eb', 0.32, 0.14, 0.04));
+    g.add(box(0.1, 0.1, 0.12, '#ffffff', 0.62, 0.1, -0.08));
+  },
+
+  // 2x1 Cutaway Science Lab
+  science_lab(g) {
+    g.add(box(1.9, 0.06, 0.92, '#d7dce3', 0, 0.03, 0));
+    g.add(box(1.76, 0.64, 0.76, '#f1f5f9', 0, 0.38, -0.04));
+    g.add(box(1.82, 0.1, 0.82, '#3b82f6', 0, 0.74, -0.04));
+    // Wide cutaway lab window showing green/cyan lab tables
+    g.add(box(1.42, 0.34, 0.08, '#bae6fd', 0, 0.38, 0.34, 0.2, 0.55));
+    g.add(box(0.45, 0.16, 0.2, '#0ea5e9', -0.35, 0.24, 0.16));
+    g.add(box(0.45, 0.16, 0.2, '#10b981', 0.35, 0.24, 0.16));
+  },
+
+  // 2x1 School Library
+  school_library(g) {
+    g.add(box(1.9, 0.06, 0.92, '#dcd7c9', 0, 0.03, 0));
+    g.add(box(1.76, 0.64, 0.78, '#fef3c7', 0, 0.38, -0.02));
+    g.add(box(1.84, 0.12, 0.86, '#0f766e', 0, 0.76, -0.02));
+    // Tall reading windows & book emblem
+    [-0.52, 0, 0.52].forEach(wx => g.add(box(0.32, 0.34, 0.04, '#7dd3fc', wx, 0.38, 0.38, 0.3)));
+    g.add(box(0.36, 0.12, 0.05, '#f59e0b', 0, 0.64, 0.38));
+  },
+
+  // 2x1 School Canteen & Wooden Tables
+  school_canteen(g) {
+    g.add(box(1.9, 0.05, 0.92, '#e2ddd0', 0, 0.025, 0));
+    g.add(box(1.72, 0.52, 0.42, '#fff7ed', 0, 0.3, -0.2));
+    const awn = box(1.78, 0.06, 0.34, '#f97316', 0, 0.54, 0.14);
+    awn.rotation.x = 0.2;
+    g.add(awn);
+    // Wooden picnic tables
+    [-0.45, 0.45].forEach(tx => {
+      g.add(box(0.56, 0.14, 0.26, '#b58454', tx, 0.12, 0.24));
+    });
+  },
+
+  // 2x1 Open Learning Saung Pavilion
+  saung_pavilion(g) {
+    g.add(box(1.88, 0.06, 0.9, '#dfd6c3', 0, 0.03, 0));
+    g.add(box(1.66, 0.14, 0.76, '#a67547', 0, 0.12, 0));
+    [[-0.74, -0.32], [0.74, -0.32], [-0.74, 0.32], [0.74, 0.32]].forEach(([px, pz]) =>
+      g.add(box(0.06, 0.56, 0.06, '#6e4726', px, 0.44, pz))
+    );
+    g.add(cone(1.06, 0.42, 4, '#c48f56', 0, 0.92, 0));
+  },
+
+  // 3x2 Grand City Mosque & Plaza
+  grand_city_mosque(g) {
+    g.add(box(2.94, 0.08, 1.94, '#e5e7eb', 0, 0.04, 0));
+    g.add(box(2.0, 0.78, 1.38, '#f8fafc', 0, 0.47, -0.1));
+    // Grand central dome
+    const dome = new THREE.Mesh(
+      new THREE.SphereGeometry(0.62, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2),
+      getMat('#1e3a5f', 0.35, 0.2)
+    );
+    dome.position.set(0, 0.86, -0.1);
+    g.add(dome);
+    g.add(cyl(0.02, 0.03, 0.24, 8, '#eab308', 0, 1.56, -0.1, 0.3));
+    // Twin tall minarets
+    [-1.18, 1.18].forEach(mx => {
+      g.add(cyl(0.11, 0.14, 1.55, 8, '#f8fafc', mx, 0.82, -0.64));
+      g.add(cone(0.14, 0.28, 8, '#1e3a5f', mx, 1.72, -0.64));
+    });
+    // Entrance arches
+    [-0.45, 0, 0.45].forEach(ax => g.add(box(0.28, 0.42, 0.05, '#0f766e', ax, 0.28, 0.6)));
+  },
+
+  // 2x1 Community Health Clinic / Puskesmas
+  puskesmas_2x1(g) {
+    g.add(box(1.9, 0.06, 0.92, '#dce3e8', 0, 0.03, 0));
+    g.add(box(1.74, 0.62, 0.74, '#ffffff', 0, 0.36, 0));
+    g.add(box(1.82, 0.1, 0.8, '#0284c7', 0, 0.72, 0));
+    // Red cross emblem
+    g.add(box(0.28, 0.08, 0.05, '#dc2626', 0, 0.5, 0.38));
+    g.add(box(0.08, 0.28, 0.05, '#dc2626', 0, 0.5, 0.38));
+    [-0.56, 0.56].forEach(wx => g.add(box(0.32, 0.24, 0.04, '#7dd3fc', wx, 0.36, 0.38, 0.3)));
+  },
+
+  // 2x1 Flower & Morning Market Stalls
+  morning_market(g) {
+    g.add(box(1.9, 0.05, 0.9, '#e5e0d5', 0, 0.025, 0));
+    [[-0.46, '#ec4899'], [0.46, '#f59e0b']].forEach(([sx, roofHex]) => {
+      g.add(box(0.78, 0.18, 0.38, '#b58454', sx, 0.14, 0.06));
+      const top = box(0.84, 0.06, 0.68, roofHex, sx, 0.54, 0);
+      top.rotation.x = 0.12;
+      g.add(top);
+      g.add(sph(0.09, '#f43f5e', sx - 0.2, 0.28, 0.08));
+      g.add(sph(0.09, '#eab308', sx, 0.28, 0.08));
+      g.add(sph(0.09, '#22c55e', sx + 0.2, 0.28, 0.08));
+    });
+  },
 };

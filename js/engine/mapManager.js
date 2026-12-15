@@ -2,7 +2,11 @@ import * as THREE from 'three';
 import { ASSETS, CALENDAR_SHEETS } from '../config/catalog.js';
 import {
   state,
+  ELEVATION_STEP,
+  MIN_ELEVATION,
+  MAX_ELEVATION,
   customPrefabs,
+  tileElevations,
   groundCells,
   propInstances,
   propOccupancy,
@@ -17,6 +21,8 @@ import {
   worldGroup,
   freeGroup,
   ghostGroup,
+  terrainColumnsGroup,
+  waterFxGroup,
   baseGrassMat,
   baseSoilMat,
   rebuildIslandGeometry,
@@ -25,7 +31,12 @@ import {
   updateCameraTransform,
 } from './scene.js';
 import { instantiateAsset, createFreePropMesh } from '../assets/index.js';
-import { TERRAIN_MATS } from '../assets/terrain.js';
+import {
+  TERRAIN_MATS,
+  buildTerrainColumn,
+  buildBeachFoamEdge,
+  buildWaterfallCurtain,
+} from '../assets/terrain.js';
 import { showToast } from '../ui/toast.js';
 import { on, emit } from '../events.js';
 
@@ -35,6 +46,7 @@ export function syncTerrainColors() {
   baseSoilMat.color.set(soil);
 
   TERRAIN_MATS.grass.color.set(grass).offsetHSL(0, 0.02, -0.02);
+  TERRAIN_MATS.soil.color.set(soil);
   TERRAIN_MATS.plaza.color.set(plaza);
   TERRAIN_MATS.plazaLight.color.set(plaza).lerp(new THREE.Color('#ffffff'), 0.28);
   TERRAIN_MATS.plazaDark.color.set(plaza).lerp(new THREE.Color('#000000'), 0.1);
@@ -61,8 +73,221 @@ export function resetTerrainColorsToTheme() {
 
 on('terrain:sync', syncTerrainColors);
 
-const NATURE_IDS = new Set(ASSETS.nature.map(a => a.id));
-const FREE_NATURE_IDS = new Set(['free_kucing', 'free_ayam', 'free_pot']);
+const NATURE_IDS = new Set([
+  ...ASSETS.nature.map(a => a.id),
+  'coastal_palm',
+  'coastal_rocks',
+]);
+const FREE_NATURE_IDS = new Set(['free_kucing', 'free_ayam', 'free_pot', 'free_coconut_palm', 'free_coastal_rocks']);
+const WATER_TILE_IDS = new Set(['water_ocean', 'water_river', 'water_paddy', 'river_straight', 'river_corner']);
+
+const terrainColumnMeshes = new Map(); // "gx,gz" -> THREE.Group
+
+export function getTileElevation(gx, gz) {
+  return tileElevations.get(cellKey(gx, gz)) ?? 0;
+}
+
+export function getTileBaseY(gx, gz) {
+  return getTileElevation(gx, gz) * ELEVATION_STEP;
+}
+
+export function getFootprintBaseY(gx, gz, effW = 1, effD = 1) {
+  let maxE = MIN_ELEVATION;
+  for (const c of getCoveredCells(gx, gz, effW, effD)) {
+    const e = getTileElevation(c.x, c.z);
+    if (e > maxE) maxE = e;
+  }
+  return maxE * ELEVATION_STEP;
+}
+
+function getNeighborElevs(gx, gz) {
+  const { minX, maxX, minZ, maxZ } = getBounds();
+  const res = {};
+  if (gx + 1 <= maxX) res.px = getTileElevation(gx + 1, gz);
+  if (gx - 1 >= minX) res.nx = getTileElevation(gx - 1, gz);
+  if (gz + 1 <= maxZ) res.pz = getTileElevation(gx, gz + 1);
+  if (gz - 1 >= minZ) res.nz = getTileElevation(gx, gz - 1);
+  return res;
+}
+
+export function rebuildTerrainColumnAt(gx, gz) {
+  const { minX, maxX, minZ, maxZ } = getBounds();
+  if (gx < minX || gx > maxX || gz < minZ || gz > maxZ) return;
+  const key = cellKey(gx, gz);
+  if (terrainColumnMeshes.has(key)) {
+    terrainColumnsGroup.remove(terrainColumnMeshes.get(key));
+    terrainColumnMeshes.delete(key);
+  }
+  const elev = getTileElevation(gx, gz);
+  const col = buildTerrainColumn(gx, gz, elev, getNeighborElevs(gx, gz));
+  terrainColumnsGroup.add(col);
+  terrainColumnMeshes.set(key, col);
+}
+
+export function rebuildAllTerrainColumns() {
+  while (terrainColumnsGroup.children.length) terrainColumnsGroup.remove(terrainColumnsGroup.children[0]);
+  terrainColumnMeshes.clear();
+  const { minX, maxX, minZ, maxZ } = getBounds();
+  for (let gx = minX; gx <= maxX; gx++) {
+    for (let gz = minZ; gz <= maxZ; gz++) {
+      rebuildTerrainColumnAt(gx, gz);
+    }
+  }
+}
+
+export function refreshWaterFX() {
+  while (waterFxGroup.children.length) waterFxGroup.remove(waterFxGroup.children[0]);
+  const { minX, maxX, minZ, maxZ } = getBounds();
+  const dirs = [
+    { dx: 1, dz: 0 },
+    { dx: -1, dz: 0 },
+    { dx: 0, dz: 1 },
+    { dx: 0, dz: -1 },
+  ];
+
+  for (const [key, g] of groundCells.entries()) {
+    const [gx, gz] = key.split(',').map(Number);
+    const elev = getTileElevation(gx, gz);
+    const baseY = elev * ELEVATION_STEP;
+
+    if (g.id === 'terrain_beach') {
+      dirs.forEach(({ dx, dz }) => {
+        const nk = cellKey(gx + dx, gz + dz);
+        if (groundCells.get(nk)?.id === 'water_ocean') {
+          const foam = buildBeachFoamEdge(dx, dz);
+          foam.position.set(gx, baseY, gz);
+          waterFxGroup.add(foam);
+        }
+      });
+    }
+
+    if (WATER_TILE_IDS.has(g.id)) {
+      dirs.forEach(({ dx, dz }) => {
+        const nx = gx + dx;
+        const nz = gz + dz;
+        if (nx < minX || nx > maxX || nz < minZ || nz > maxZ) return;
+        const nElev = getTileElevation(nx, nz);
+        if (nElev < elev) {
+          const dropH = (elev - nElev) * ELEVATION_STEP;
+          const wf = buildWaterfallCurtain(dx, dz, dropH);
+          wf.position.set(gx, baseY, gz);
+          waterFxGroup.add(wf);
+        }
+      });
+    }
+  }
+  waterFxGroup.visible = state.layers.terrain;
+}
+
+export function syncAllObjectElevations() {
+  for (const [key, g] of groundCells.entries()) {
+    const [gx, gz] = key.split(',').map(Number);
+    g.mesh.position.y = getTileBaseY(gx, gz);
+  }
+  for (const p of propInstances.values()) {
+    p.mesh.position.y = getFootprintBaseY(p.gx, p.gz, p.effW, p.effD) + p.yOff;
+  }
+  for (const f of freeInstances.values()) {
+    const baseY = getTileBaseY(Math.round(f.x), Math.round(f.z));
+    f.mesh.position.y = baseY + f.y;
+  }
+}
+
+export function setTileElevation(gx, gz, newElev, recordHistory = false) {
+  const { minX, maxX, minZ, maxZ } = getBounds();
+  if (gx < minX || gx > maxX || gz < minZ || gz > maxZ) return false;
+  const clamped = Math.max(MIN_ELEVATION, Math.min(MAX_ELEVATION, Math.round(newElev)));
+  const cur = getTileElevation(gx, gz);
+  if (clamped === cur) return false;
+
+  if (recordHistory) pushUndo();
+  const key = cellKey(gx, gz);
+  if (clamped === 0) tileElevations.delete(key);
+  else tileElevations.set(key, clamped);
+
+  rebuildTerrainColumnAt(gx, gz);
+  rebuildTerrainColumnAt(gx + 1, gz);
+  rebuildTerrainColumnAt(gx - 1, gz);
+  rebuildTerrainColumnAt(gx, gz + 1);
+  rebuildTerrainColumnAt(gx, gz - 1);
+  syncAllObjectElevations();
+  refreshWaterFX();
+  if (recordHistory) emit('project:dirty');
+  return true;
+}
+
+const LANDFORM_STAMPS = {
+  stamp_peak: [
+    [2, 2, 2, 2],
+    [2, 4, 4, 2],
+    [2, 4, 5, 2],
+    [2, 2, 2, 2],
+  ],
+  stamp_hill: [
+    [1, 1, 1],
+    [1, 2, 1],
+    [1, 1, 1],
+  ],
+  stamp_valley: [
+    [-1, -1, -1],
+    [-1, -2, -1],
+    [-1, -1, -1],
+  ],
+  stamp_gorge: [
+    [-2, -3, -3, -2],
+    [-2, -3, -3, -2],
+    [-2, -3, -3, -2],
+    [-2, -3, -3, -2],
+  ],
+};
+
+export function getTerrainBrushSize(brushType) {
+  if (brushType === 'stamp_peak' || brushType === 'stamp_gorge') return 4;
+  if (brushType === 'stamp_hill' || brushType === 'stamp_valley') return 3;
+  return 1;
+}
+
+export function applyTerrainBrushAt(gx, gz, brushType, recordHistory = false) {
+  const { minX, maxX, minZ, maxZ } = getBounds();
+  if (gx < minX || gx > maxX || gz < minZ || gz > maxZ) return false;
+
+  if (brushType === 'raise') {
+    return setTileElevation(gx, gz, getTileElevation(gx, gz) + 1, recordHistory);
+  }
+  if (brushType === 'lower') {
+    return setTileElevation(gx, gz, getTileElevation(gx, gz) - 1, recordHistory);
+  }
+  if (brushType === 'flatten') {
+    return setTileElevation(gx, gz, state.flattenTarget, recordHistory);
+  }
+
+  const stamp = LANDFORM_STAMPS[brushType];
+  if (!stamp) return false;
+  if (recordHistory) pushUndo();
+
+  const size = stamp.length;
+  const offset = Math.floor(size / 2);
+  let changed = false;
+  for (let dz = 0; dz < size; dz++) {
+    for (let dx = 0; dx < size; dx++) {
+      const tx = gx + dx - offset;
+      const tz = gz + dz - offset;
+      if (tx < minX || tx > maxX || tz < minZ || tz > maxZ) continue;
+      const targetE = Math.max(MIN_ELEVATION, Math.min(MAX_ELEVATION, stamp[dz][dx]));
+      const key = cellKey(tx, tz);
+      if (targetE === 0) tileElevations.delete(key);
+      else tileElevations.set(key, targetE);
+      changed = true;
+    }
+  }
+  if (changed) {
+    rebuildAllTerrainColumns();
+    syncAllObjectElevations();
+    refreshWaterFX();
+    if (recordHistory) emit('project:dirty');
+  }
+  return changed;
+}
 
 export function getPropLayer(assetId) {
   return NATURE_IDS.has(assetId) ? 'nature' : 'buildings';
@@ -80,6 +305,7 @@ export function applyLayerVisibility() {
   for (const g of groundCells.values()) {
     g.mesh.visible = state.layers.terrain;
   }
+  waterFxGroup.visible = state.layers.terrain;
   for (const p of propInstances.values()) {
     p.mesh.visible = state.layers[getPropLayer(p.id)];
   }
@@ -137,6 +363,12 @@ export function rebuildIsland(newW, newD, pruneOutOfBounds = true) {
   const { minX, maxX, minZ, maxZ, x0, x1, z0, z1 } = rebuildIslandGeometry();
 
   if (pruneOutOfBounds) {
+    for (const key of Array.from(tileElevations.keys())) {
+      const [gx, gz] = key.split(',').map(Number);
+      if (gx < minX || gx > maxX || gz < minZ || gz > maxZ) {
+        tileElevations.delete(key);
+      }
+    }
     for (const [key, g] of Array.from(groundCells.entries())) {
       const [gx, gz] = key.split(',').map(Number);
       if (gx < minX || gx > maxX || gz < minZ || gz > maxZ) {
@@ -158,6 +390,10 @@ export function rebuildIsland(newW, newD, pruneOutOfBounds = true) {
     }
   }
 
+  rebuildAllTerrainColumns();
+  syncAllObjectElevations();
+  refreshWaterFX();
+
   document.getElementById('island-w-input').value = state.islandW;
   document.getElementById('island-d-input').value = state.islandD;
   emit('viewport:updateBadge');
@@ -178,11 +414,12 @@ export function placeAt(gx, gz, assetId, rotStep, recordHistory = true, scale = 
       groundCells.delete(key);
     }
     const mesh = instantiateAsset(assetId, 1.0, 0.0);
-    mesh.position.set(gx, 0, gz);
+    mesh.position.set(gx, getTileBaseY(gx, gz), gz);
     mesh.rotation.y = (rotStep * Math.PI) / 2;
     mesh.visible = state.layers.terrain;
     worldGroup.add(mesh);
     groundCells.set(key, { id: assetId, rot: rotStep, mesh });
+    refreshWaterFX();
     updateTileCounter();
     if (recordHistory) emit('project:dirty');
     return true;
@@ -198,8 +435,9 @@ export function placeAt(gx, gz, assetId, rotStep, recordHistory = true, scale = 
   const uid = allocUid();
   const cx = gx + (effW - 1) / 2;
   const cz = gz + (effD - 1) / 2;
-  const mesh = instantiateAsset(assetId, scale, yOff);
-  mesh.position.set(cx, yOff, cz);
+  const baseY = getFootprintBaseY(gx, gz, effW, effD);
+  const mesh = instantiateAsset(assetId, scale, 0.0);
+  mesh.position.set(cx, baseY + yOff, cz);
   mesh.rotation.y = (rotStep * Math.PI) / 2;
   mesh.visible = state.layers[getPropLayer(assetId)];
   worldGroup.add(mesh);
@@ -224,7 +462,8 @@ export function placeFreeProp(x, z, freeId, rotDeg = 0, scale = 1.0, yOff = 0.0,
   }
 
   const mesh = createFreePropMesh(freeId, cfg);
-  mesh.position.set(x, yOff, z);
+  const baseY = getTileBaseY(Math.round(x), Math.round(z));
+  mesh.position.set(x, baseY + yOff, z);
   mesh.rotation.y = (rotDeg * Math.PI) / 180;
   mesh.scale.setScalar(scale);
   mesh.visible = state.layers[getFreeLayer(freeId)];
@@ -243,7 +482,8 @@ export function placeFreeProp(x, z, freeId, rotDeg = 0, scale = 1.0, yOff = 0.0,
 export function rebuildFreePropMesh(fp) {
   freeGroup.remove(fp.mesh);
   const mesh = createFreePropMesh(fp.id, fp.config);
-  mesh.position.set(fp.x, fp.y, fp.z);
+  const baseY = getTileBaseY(Math.round(fp.x), Math.round(fp.z));
+  mesh.position.set(fp.x, baseY + fp.y, fp.z);
   mesh.rotation.y = (fp.rotDeg * Math.PI) / 180;
   mesh.scale.setScalar(fp.scale);
   mesh.visible = state.layers[getFreeLayer(fp.id)];
@@ -283,11 +523,14 @@ export function clearMap(recordHistory = true) {
   for (const g of groundCells.values()) worldGroup.remove(g.mesh);
   for (const p of propInstances.values()) worldGroup.remove(p.mesh);
   for (const f of freeInstances.values()) freeGroup.remove(f.mesh);
+  tileElevations.clear();
   groundCells.clear();
   propInstances.clear();
   propOccupancy.clear();
   freeInstances.clear();
   state.pins = [];
+  rebuildAllTerrainColumns();
+  refreshWaterFX();
   emit('deselect');
   emit('pins:refresh');
   updateTileCounter();
@@ -295,6 +538,12 @@ export function clearMap(recordHistory = true) {
 }
 
 export function serializeCurrentSheet() {
+  const elevations = Array.from(tileElevations.entries())
+    .filter(([, e]) => e !== 0)
+    .map(([k, e]) => {
+      const [gx, gz] = k.split(',').map(Number);
+      return { gx, gz, e };
+    });
   const grounds = Array.from(groundCells.entries()).map(([k, g]) => {
     const [gx, gz] = k.split(',').map(Number);
     return { gx, gz, id: g.id, rot: g.rot };
@@ -329,6 +578,7 @@ export function serializeCurrentSheet() {
       target: [state.camTarget.x, state.camTarget.y, state.camTarget.z],
       zoom: state.camZoom,
     },
+    elevations,
     grounds,
     props,
     freeProps,
@@ -365,11 +615,18 @@ export function loadSheetData(data) {
     updateCameraTransform();
   }
 
+  (data.elevations || []).forEach(ev => {
+    const clamped = Math.max(MIN_ELEVATION, Math.min(MAX_ELEVATION, Math.round(ev.e || 0)));
+    if (clamped !== 0) tileElevations.set(cellKey(ev.gx, ev.gz), clamped);
+  });
+  rebuildAllTerrainColumns();
+
   (data.grounds || []).forEach(g => placeAt(g.gx, g.gz, g.id, g.rot || 0, false));
   (data.props || []).forEach(p => placeAt(p.gx, p.gz, p.id, p.rot || 0, false, p.scale ?? 1.0, p.yOff ?? 0.0));
   (data.freeProps || []).forEach(f =>
     placeFreeProp(f.x, f.z, f.id, f.rotDeg || 0, f.scale ?? 1.0, f.y ?? 0, f.config, false)
   );
+  refreshWaterFX();
   state.pins = Array.isArray(data.pins) ? data.pins.map(p => ({ ...p })) : [];
   applyLayerVisibility();
   emit('pins:refresh');
@@ -484,6 +741,23 @@ export function rebuildGhost() {
   ghostFootprintMesh = null;
 
   if (state.tool === 'select' || state.tool === 'pin') return;
+
+  if (state.tool === 'terrain') {
+    const sz = getTerrainBrushSize(state.terrainBrush);
+    const color =
+      state.terrainBrush === 'raise' || state.terrainBrush === 'stamp_peak' || state.terrainBrush === 'stamp_hill'
+        ? '#10b981'
+        : state.terrainBrush === 'lower' || state.terrainBrush === 'stamp_valley' || state.terrainBrush === 'stamp_gorge'
+          ? '#f59e0b'
+          : '#38bdf8';
+    ghostFootprintMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(sz - 0.04, 0.08, sz - 0.04),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.42 })
+    );
+    ghostFootprintMesh.position.y = 0.04;
+    ghostGroup.add(ghostFootprintMesh);
+    return;
+  }
 
   if (state.tool === 'erase') {
     ghostFootprintMesh = new THREE.Mesh(

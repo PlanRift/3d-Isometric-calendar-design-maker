@@ -135,10 +135,11 @@
       <!-- Category Tabs -->
       <div class="px-2 pt-2 pb-1.5 grid grid-cols-4 gap-1 border-b border-studio-border">
         <button class="tab-btn active text-[10px] font-medium py-1.5 rounded-md border border-transparent text-zinc-400 hover:text-white transition" data-tab="roads">Terrain</button>
+        <button class="tab-btn text-[10px] font-medium py-1.5 rounded-md border border-transparent text-zinc-400 hover:text-white transition" data-tab="water">Water & Coast</button>
         <button class="tab-btn text-[10px] font-medium py-1.5 rounded-md border border-transparent text-zinc-400 hover:text-white transition" data-tab="large">Large</button>
         <button class="tab-btn text-[10px] font-medium py-1.5 rounded-md border border-transparent text-zinc-400 hover:text-white transition" data-tab="small">Small</button>
         <button class="tab-btn text-[10px] font-medium py-1.5 rounded-md border border-transparent text-zinc-400 hover:text-white transition" data-tab="nature">Nature</button>
-        <button class="tab-btn text-[10px] font-medium py-1.5 rounded-md border border-transparent text-zinc-400 hover:text-white transition col-span-2" data-tab="free">🚶 Free Props</button>
+        <button class="tab-btn text-[10px] font-medium py-1.5 rounded-md border border-transparent text-zinc-400 hover:text-white transition" data-tab="free">🚶 Free</button>
         <button class="tab-btn text-[10px] font-medium py-1.5 rounded-md border border-transparent text-zinc-400 hover:text-white transition" data-tab="prefabs">Custom</button>
         <button class="tab-btn text-[10px] font-medium py-1.5 rounded-md border border-transparent text-zinc-400 hover:text-white transition" data-tab="imported">3D File</button>
       </div>
@@ -330,19 +331,96 @@
           </div>
         </section>
 
-        <!-- Theme Presets -->
+        <!-- Terrain & Elevation Brushes -->
+        <section class="space-y-2 pt-2 border-t border-studio-border">
+          <div class="flex items-center justify-between">
+            <h2 class="font-display text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
+              Terrain & Elevation
+            </h2>
+            <span class="text-[9px] text-zinc-500 font-mono">-3 to +5</span>
+          </div>
+          <div class="grid grid-cols-3 gap-1">
+            <button class="terrain-brush-btn text-[10px] py-1.5 px-1 rounded-md bg-studio-card hover:bg-studio-hover border border-studio-border text-zinc-200 transition" data-terrain-brush="raise" title="Raise Terrain (+1) — click or drag">
+              ⛰️ Raise +1
+            </button>
+            <button class="terrain-brush-btn text-[10px] py-1.5 px-1 rounded-md bg-studio-card hover:bg-studio-hover border border-studio-border text-zinc-200 transition" data-terrain-brush="lower" title="Lower Terrain (-1) — click or drag">
+              🕳️ Lower -1
+            </button>
+            <button class="terrain-brush-btn text-[10px] py-1.5 px-1 rounded-md bg-studio-card hover:bg-studio-hover border border-studio-border text-zinc-200 transition" data-terrain-brush="flatten" title="Flatten to target elevation — click or drag">
+              📏 Flatten
+            </button>
+          </div>
+          <div class="flex items-center gap-2 bg-studio-card border border-studio-border rounded px-2 py-1">
+            <span class="text-[10px] text-zinc-400 whitespace-nowrap">Flatten Target</span>
+            <input type="range" id="terrain-flatten-target" min="-3" max="5" step="1" value="0" class="flex-1" />
+            <span id="terrain-flatten-val" class="text-[10px] font-mono text-emerald-300 w-5 text-right">0</span>
+          </div>
+          <div class="pt-0.5">
+            <div class="text-[10px] text-zinc-400 mb-1">Quick Landform Stamps (3×3 / 4×4)</div>
+            <div class="grid grid-cols-2 gap-1">
+              <button class="terrain-brush-btn text-[10px] py-1.5 px-1.5 rounded-md bg-studio-card hover:bg-studio-hover border border-studio-border text-zinc-200 text-left transition" data-terrain-brush="stamp_peak">
+                🏔️ Rocky Peak (4×4)
+              </button>
+              <button class="terrain-brush-btn text-[10px] py-1.5 px-1.5 rounded-md bg-studio-card hover:bg-studio-hover border border-studio-border text-zinc-200 text-left transition" data-terrain-brush="stamp_hill">
+                ⛰️ Green Hill (3×3)
+              </button>
+              <button class="terrain-brush-btn text-[10px] py-1.5 px-1.5 rounded-md bg-studio-card hover:bg-studio-hover border border-studio-border text-zinc-200 text-left transition" data-terrain-brush="stamp_valley">
+                🌿 Lush Valley (3×3)
+              </button>
+              <button class="terrain-brush-btn text-[10px] py-1.5 px-1.5 rounded-md bg-studio-card hover:bg-studio-hover border border-studio-border text-zinc-200 text-left transition" data-terrain-brush="stamp_gorge">
+                🪨 Deep Gorge (4×4)
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 6 Calendar Anchor Color Themes -->
         <section class="pt-2 border-t border-studio-border">
           <h2 class="font-display text-[11px] font-semibold uppercase tracking-wider text-zinc-400 mb-2">
-            Theme Presets
+            2027 Calendar Themes
           </h2>
           <div class="grid grid-cols-2 gap-1.5">
-            <button id="theme-tk" class="text-left p-2 rounded-lg bg-studio-card hover:bg-studio-hover border border-emerald-500/60 transition">
-              <div class="text-[11px] font-semibold text-white">World A — TK</div>
-              <p class="text-[9px] text-zinc-400 mt-0.5">Warm Pastel</p>
+            <button class="theme-preset-btn text-left p-1.5 rounded-lg bg-studio-card hover:bg-studio-hover border border-emerald-500/70 transition" data-theme="sheet_01">
+              <div class="flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0 border border-white/30" style="background:#7899A0"></span>
+                <span class="text-[10px] font-semibold text-white truncate">01 Eco-Park</span>
+              </div>
+              <p class="text-[9px] text-zinc-400 mt-0.5 pl-4">TK • #7899A0</p>
             </button>
-            <button id="theme-sd" class="text-left p-2 rounded-lg bg-studio-card hover:bg-studio-hover border border-studio-border transition">
-              <div class="text-[11px] font-semibold text-white">World B — SD</div>
-              <p class="text-[9px] text-zinc-400 mt-0.5">Earthy Daylight</p>
+            <button class="theme-preset-btn text-left p-1.5 rounded-lg bg-studio-card hover:bg-studio-hover border border-studio-border transition" data-theme="sheet_02">
+              <div class="flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0 border border-white/30" style="background:#71938B"></span>
+                <span class="text-[10px] font-semibold text-white truncate">02 Residential</span>
+              </div>
+              <p class="text-[9px] text-zinc-400 mt-0.5 pl-4">TK • #71938B</p>
+            </button>
+            <button class="theme-preset-btn text-left p-1.5 rounded-lg bg-studio-card hover:bg-studio-hover border border-studio-border transition" data-theme="sheet_03">
+              <div class="flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0 border border-white/30" style="background:#85966E"></span>
+                <span class="text-[10px] font-semibold text-white truncate">03 Agrotourism</span>
+              </div>
+              <p class="text-[9px] text-zinc-400 mt-0.5 pl-4">SD 1–3 • #85966E</p>
+            </button>
+            <button class="theme-preset-btn text-left p-1.5 rounded-lg bg-studio-card hover:bg-studio-hover border border-studio-border transition" data-theme="sheet_04">
+              <div class="flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0 border border-white/30" style="background:#8992A5"></span>
+                <span class="text-[10px] font-semibold text-white truncate">04 Campus</span>
+              </div>
+              <p class="text-[9px] text-zinc-400 mt-0.5 pl-4">SD 1–3 • #8992A5</p>
+            </button>
+            <button class="theme-preset-btn text-left p-1.5 rounded-lg bg-studio-card hover:bg-studio-hover border border-studio-border transition" data-theme="sheet_05">
+              <div class="flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0 border border-white/30" style="background:#A08E79"></span>
+                <span class="text-[10px] font-semibold text-white truncate">05 Village</span>
+              </div>
+              <p class="text-[9px] text-zinc-400 mt-0.5 pl-4">SD 4–6 • #A08E79</p>
+            </button>
+            <button class="theme-preset-btn text-left p-1.5 rounded-lg bg-studio-card hover:bg-studio-hover border border-studio-border transition" data-theme="sheet_06">
+              <div class="flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0 border border-white/30" style="background:#9C8C77"></span>
+                <span class="text-[10px] font-semibold text-white truncate">06 Town Ctr</span>
+              </div>
+              <p class="text-[9px] text-zinc-400 mt-0.5 pl-4">SD 4–6 • #9C8C77</p>
             </button>
           </div>
         </section>
@@ -407,17 +485,24 @@
           </div>
         </section>
 
-        <!-- Starter Layouts -->
+        <!-- 6 Ready-to-Use 20x20 Island Layout Templates -->
         <section class="space-y-1.5 pt-2 border-t border-studio-border">
           <h2 class="font-display text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-            Starter Layouts
+            Sheet Templates (20×20)
           </h2>
-          <button id="preset-tk" class="w-full text-xs py-1.5 px-2.5 rounded-md bg-studio-card hover:bg-studio-hover border border-studio-border text-zinc-200 text-left transition">
-            🕌 TK Kampung & Masjid
-          </button>
-          <button id="preset-sd" class="w-full text-xs py-1.5 px-2.5 rounded-md bg-studio-card hover:bg-studio-hover border border-studio-border text-zinc-200 text-left transition">
-            🏫 SD Kompleks Sekolah & Desa
-          </button>
+          <div class="flex items-center gap-1.5">
+            <select id="sheet-template-select" class="flex-1 text-[11px] bg-studio-card border border-studio-border rounded-md px-2 py-1.5 text-zinc-200 outline-none focus:border-emerald-500">
+              <option value="sheet_01">01 Eco-Tourism Park</option>
+              <option value="sheet_02">02 Residential Neighborhood</option>
+              <option value="sheet_03">03 Farm & Agrotourism</option>
+              <option value="sheet_04">04 School Campus</option>
+              <option value="sheet_05">05 Farm & Village</option>
+              <option value="sheet_06">06 Town Center</option>
+            </select>
+            <button id="btn-load-sheet-template" class="text-[11px] px-2.5 py-1.5 rounded-md bg-emerald-600/25 hover:bg-emerald-600/40 border border-emerald-500/60 text-emerald-300 font-medium transition whitespace-nowrap">
+              Load
+            </button>
+          </div>
           <button id="preset-clear" class="w-full text-xs py-1.5 px-2.5 rounded-md bg-studio-card hover:bg-rose-950/50 border border-studio-border hover:border-rose-700/60 text-zinc-300 hover:text-rose-200 text-left transition">
             ✕ Clear Map
           </button>

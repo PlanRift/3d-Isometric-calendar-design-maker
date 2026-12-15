@@ -1,12 +1,18 @@
 import * as THREE from 'three';
 import { ASSETS } from './config/catalog.js';
 
+export const ELEVATION_STEP = 0.45;
+export const MIN_ELEVATION = -3;
+export const MAX_ELEVATION = 5;
+
 export const state = {
   activeSheetId: 'sheet_01',
   sheets: {}, // sheetId -> serialized sheet snapshot
   islandW: 16,
   islandD: 16,
-  tool: 'place', // 'place' | 'free' | 'select' | 'erase' | 'pin'
+  tool: 'place', // 'place' | 'free' | 'select' | 'erase' | 'pin' | 'terrain'
+  terrainBrush: 'raise', // 'raise' | 'lower' | 'flatten' | 'stamp_peak' | 'stamp_hill' | 'stamp_valley' | 'stamp_gorge'
+  flattenTarget: 0,
   activeTab: 'roads',
   selectedAssetId: 'road_straight',
   selectedFreeId: 'free_person',
@@ -66,6 +72,7 @@ export const importedModels = new Map();
 export const customPrefabs = new Map();
 
 // Map Data
+export const tileElevations = new Map(); // "gx,gz" -> integer (-3..+5), default 0
 export const groundCells = new Map();   // "gx,gz" -> { id, rot, mesh }
 export const propInstances = new Map(); // uid -> { uid, id, gx, gz, rot, effW, effD, scale, yOff, mesh, cells }
 export const propOccupancy = new Map(); // "gx,gz" -> uid
@@ -87,8 +94,8 @@ export function getBounds() {
 }
 
 export function getAssetMeta(id) {
-  for (const key of ['roads', 'large', 'small', 'nature']) {
-    const found = ASSETS[key].find(a => a.id === id);
+  for (const key of ['roads', 'water', 'large', 'small', 'nature']) {
+    const found = ASSETS[key]?.find(a => a.id === id);
     if (found) return found;
   }
   if (customPrefabs.has(id)) {

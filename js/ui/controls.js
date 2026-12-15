@@ -32,7 +32,7 @@ import {
   setSyncStatusUI,
 } from '../io/serverSync.js';
 import { clearAutoSave } from '../io/persistence.js';
-import { loadPresetTK, loadPresetSD } from '../presets/layouts.js';
+import { loadSheetTemplate } from '../presets/layouts.js';
 import { showToast } from './toast.js';
 import { on, emit } from '../events.js';
 
@@ -178,14 +178,41 @@ export function initControls() {
   });
   document.getElementById('btn-reset-terrain-colors').addEventListener('click', resetTerrainColorsToTheme);
 
-  // Themes & Lighting
-  document.getElementById('theme-tk').addEventListener('click', () => {
-    applyTheme('tk');
-    emit('project:dirty');
+  // Terrain & Elevation Brushes
+  function syncTerrainBrushUI() {
+    document.querySelectorAll('.terrain-brush-btn').forEach(btn => {
+      const isActive = state.tool === 'terrain' && state.terrainBrush === btn.dataset.terrainBrush;
+      btn.classList.toggle('border-emerald-500', isActive);
+      btn.classList.toggle('bg-emerald-500/20', isActive);
+      btn.classList.toggle('text-emerald-300', isActive);
+      btn.classList.toggle('border-studio-border', !isActive);
+    });
+  }
+  on('tool:changed', syncTerrainBrushUI);
+
+  document.querySelectorAll('.terrain-brush-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.terrainBrush = btn.dataset.terrainBrush;
+      emit('tool:set', 'terrain');
+      syncTerrainBrushUI();
+    });
   });
-  document.getElementById('theme-sd').addEventListener('click', () => {
-    applyTheme('sd');
-    emit('project:dirty');
+
+  const flattenSlider = document.getElementById('terrain-flatten-target');
+  const flattenVal = document.getElementById('terrain-flatten-val');
+  if (flattenSlider && flattenVal) {
+    flattenSlider.addEventListener('input', e => {
+      state.flattenTarget = parseInt(e.target.value, 10) || 0;
+      flattenVal.textContent = state.flattenTarget > 0 ? `+${state.flattenTarget}` : String(state.flattenTarget);
+    });
+  }
+
+  // 6 Calendar Anchor Themes
+  document.querySelectorAll('.theme-preset-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      applyTheme(btn.dataset.theme);
+      emit('project:dirty');
+    });
   });
 
   document.getElementById('sun-angle').addEventListener('input', e => {
@@ -250,15 +277,16 @@ export function initControls() {
   });
   syncBackgroundModeUI();
 
-  // Starter Presets
-  document.getElementById('preset-tk').addEventListener('click', () => {
-    loadPresetTK();
-    emit('project:dirty');
-  });
-  document.getElementById('preset-sd').addEventListener('click', () => {
-    loadPresetSD();
-    emit('project:dirty');
-  });
+  // 6 Ready-to-Use 20x20 Sheet Templates
+  const templateSelect = document.getElementById('sheet-template-select');
+  const loadTemplateBtn = document.getElementById('btn-load-sheet-template');
+  if (loadTemplateBtn && templateSelect) {
+    loadTemplateBtn.addEventListener('click', () => {
+      pushUndo();
+      loadSheetTemplate(templateSelect.value);
+      emit('project:dirty');
+    });
+  }
   document.getElementById('preset-clear').addEventListener('click', () => {
     clearMap(true);
     showToast('Map cleared');

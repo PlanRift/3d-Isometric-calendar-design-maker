@@ -95,6 +95,12 @@ const shadowCatcherMat = new THREE.ShadowMaterial({ opacity: 0.18 });
 export const islandGroup = new THREE.Group();
 scene.add(islandGroup);
 
+export const terrainColumnsGroup = new THREE.Group();
+scene.add(terrainColumnsGroup);
+
+export const waterFxGroup = new THREE.Group();
+scene.add(waterFxGroup);
+
 export const gridLinesGroup = new THREE.Group();
 scene.add(gridLinesGroup);
 
@@ -175,28 +181,18 @@ export function rebuildIslandGeometry() {
   while (gridLinesGroup.children.length) gridLinesGroup.remove(gridLinesGroup.children[0]);
   if (raycastPlane) scene.remove(raycastPlane);
 
-  const grass = new THREE.Mesh(new THREE.BoxGeometry(state.islandW, 0.2, state.islandD), baseGrassMat);
-  grass.position.set(centerX, -0.1, centerZ);
-  grass.castShadow = true;
-  grass.receiveShadow = true;
-  islandGroup.add(grass);
-
-  const soil = new THREE.Mesh(new THREE.BoxGeometry(state.islandW - 0.08, 0.35, state.islandD - 0.08), baseSoilMat);
-  soil.position.set(centerX, -0.375, centerZ);
-  soil.castShadow = true;
-  soil.receiveShadow = true;
-  islandGroup.add(soil);
-
-  const stone = new THREE.Mesh(new THREE.BoxGeometry(state.islandW - 0.24, 0.25, state.islandD - 0.24), baseStoneMat);
-  stone.position.set(centerX, -0.675, centerZ);
+  // Deep bedrock slab beneath the per-tile elevation columns (allows valleys/gorges down to -3)
+  const stone = new THREE.Mesh(new THREE.BoxGeometry(state.islandW - 0.12, 0.24, state.islandD - 0.12), baseStoneMat);
+  stone.position.set(centerX, -2.02, centerZ);
   stone.castShadow = true;
+  stone.receiveShadow = true;
   islandGroup.add(stone);
 
   // Subtle shadow-catcher plane directly beneath the floating island slab
   const catcherSize = Math.max(state.islandW, state.islandD) * 2.6;
   const shadowCatcher = new THREE.Mesh(new THREE.PlaneGeometry(catcherSize, catcherSize), shadowCatcherMat);
   shadowCatcher.rotation.x = -Math.PI / 2;
-  shadowCatcher.position.set(centerX, -0.82, centerZ);
+  shadowCatcher.position.set(centerX, -2.18, centerZ);
   shadowCatcher.receiveShadow = true;
   islandGroup.add(shadowCatcher);
 
@@ -243,6 +239,42 @@ export function rebuildIslandGeometry() {
   return { minX, maxX, minZ, maxZ, x0, x1, z0, z1 };
 }
 
+export function animateWaterAndEffects(timeSec) {
+  const animateGroup = grp => {
+    grp.traverse(obj => {
+      const t = obj.userData?.animType;
+      if (!t) return;
+      if (t === 'oceanRipple') {
+        const p = obj.parent?.position;
+        const phase = p ? p.x * 0.65 + p.z * 0.5 : 0;
+        obj.position.y = (obj.userData.animBaseY ?? 0.025) + Math.sin(timeSec * 2.4 + phase) * 0.012;
+      } else if (t === 'surfFoam') {
+        const b = obj.userData.animBase;
+        if (b) {
+          const wave = Math.sin(timeSec * 2.8) * 0.025;
+          obj.position.x = b.x - b.dx * wave;
+          obj.position.z = b.z - b.dz * wave;
+        }
+      } else if (t === 'waterfall' || t === 'waterfallStreak') {
+        const base = obj.userData.animBaseY ?? 0;
+        obj.position.y = base + Math.sin(timeSec * 7.5 + (t === 'waterfallStreak' ? 1.2 : 0)) * 0.015;
+      } else if (t === 'splashFoam') {
+        const phase = obj.userData.animPhase ?? 0;
+        const s = 0.85 + Math.sin(timeSec * 5.2 + phase) * 0.22;
+        obj.scale.setScalar(s);
+      } else if (t === 'fountainJet') {
+        const phase = obj.userData.animPhase ?? 0;
+        const base = obj.userData.animBaseY ?? obj.position.y;
+        const pulse = Math.sin(timeSec * 6.0 + phase);
+        obj.scale.y = 0.88 + pulse * 0.16;
+        obj.position.y = base + pulse * 0.018;
+      }
+    });
+  };
+  animateGroup(worldGroup);
+  animateGroup(waterFxGroup);
+}
+
 export function applyTheme(themeKey) {
   const t = THEMES[themeKey] || THEMES.tk;
   state.theme = THEMES[themeKey] ? themeKey : 'tk';
@@ -277,12 +309,12 @@ export function applyTheme(themeKey) {
   document.getElementById('shadow-int').value = sunLight.intensity.toFixed(1);
   document.getElementById('shadow-int-val').textContent = sunLight.intensity.toFixed(1);
 
-  const btnTk = document.getElementById('theme-tk');
-  const btnSd = document.getElementById('theme-sd');
-  btnTk.classList.toggle('border-emerald-500/60', state.theme === 'tk');
-  btnTk.classList.toggle('border-studio-border', state.theme !== 'tk');
-  btnSd.classList.toggle('border-emerald-500/60', state.theme === 'sd');
-  btnSd.classList.toggle('border-studio-border', state.theme !== 'sd');
+  document.querySelectorAll('.theme-preset-btn').forEach(btn => {
+    const active = btn.dataset.theme === state.theme;
+    btn.classList.toggle('border-emerald-500/70', active);
+    btn.classList.toggle('bg-emerald-500/10', active);
+    btn.classList.toggle('border-studio-border', !active);
+  });
 }
 
 export function resizeA3Viewport() {

@@ -1,5 +1,6 @@
 import { box, cyl, sph } from '../engine/geometry.js';
 import { createPosablePerson } from './people.js';
+import { buildCoconutPalm, buildCoastalRocks, buildFishingBoat } from './terrain.js';
 
 export const FREE_PROP_BUILDERS = {
   free_motor(g, col, config) {
@@ -102,5 +103,48 @@ export const FREE_PROP_BUILDERS = {
     const wh = cyl(0.07, 0.07, 0.05, 8, '#1e293b', 0, 0.07, 0.18);
     wh.rotation.z = Math.PI / 2;
     g.add(wh);
+  },
+
+  free_coconut_palm(g) {
+    buildCoconutPalm(g);
+  },
+
+  free_fishing_boat(g) {
+    buildFishingBoat(g);
+  },
+
+  free_coastal_rocks(g) {
+    buildCoastalRocks(g);
+  },
+
+  free_picnic_blanket(g) {
+    g.add(box(0.68, 0.02, 0.58, '#ef4444', 0, 0.015, 0));
+    g.add(box(0.56, 0.024, 0.46, '#fef2f2', 0, 0.017, 0));
+    g.add(box(0.18, 0.12, 0.14, '#b58454', -0.14, 0.08, -0.08));
+    g.add(sph(0.05, '#22c55e', 0.14, 0.06, 0.1));
+  },
+
+  free_recycling_station(g) {
+    g.add(box(0.16, 0.24, 0.16, '#22c55e', -0.18, 0.12, 0));
+    g.add(box(0.16, 0.24, 0.16, '#eab308', 0, 0.12, 0));
+    g.add(box(0.16, 0.24, 0.16, '#ef4444', 0.18, 0.12, 0));
+  },
+
+  free_harvest_stall(g) {
+    g.add(box(0.54, 0.18, 0.28, '#a67547', 0, 0.12, 0));
+    const awn = box(0.6, 0.04, 0.36, '#eab308', 0, 0.42, 0);
+    awn.rotation.x = 0.15;
+    g.add(awn);
+    g.add(sph(0.06, '#f97316', -0.14, 0.24, 0));
+    g.add(sph(0.06, '#22c55e', 0.02, 0.24, 0));
+    g.add(sph(0.06, '#ef4444', 0.16, 0.24, 0));
+  },
+
+  free_commuter_train(g, col) {
+    const bodyCol = col || '#dc2626';
+    g.add(box(0.46, 0.38, 1.56, '#f8fafc', 0, 0.26, 0));
+    g.add(box(0.48, 0.1, 1.58, bodyCol, 0, 0.18, 0));
+    g.add(box(0.48, 0.14, 1.36, '#334155', 0, 0.34, 0, 0.25));
+    g.add(box(0.4, 0.06, 1.4, '#cbd5e1', 0, 0.48, 0));
   },
 };

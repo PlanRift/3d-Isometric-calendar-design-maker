@@ -17,6 +17,8 @@ import {
   rebuildFreePropMesh,
   removePropInstance,
   removeFreeInstance,
+  getTileBaseY,
+  getFootprintBaseY,
 } from '../engine/mapManager.js';
 import { showToast, populateSelect } from './toast.js';
 import { on, emit } from '../events.js';
@@ -48,7 +50,8 @@ export function selectMapObject(kind, uid) {
     document.getElementById('insp-y').value = inst.yOff;
     document.getElementById('insp-y-val').textContent = inst.yOff.toFixed(2);
     selectionBox.scale.set(inst.effW, 1, inst.effD);
-    selectionBox.position.set(inst.gx + (inst.effW - 1) / 2, 0.04, inst.gz + (inst.effD - 1) / 2);
+    const baseY = getFootprintBaseY(inst.gx, inst.gz, inst.effW, inst.effD);
+    selectionBox.position.set(inst.gx + (inst.effW - 1) / 2, baseY + 0.04, inst.gz + (inst.effD - 1) / 2);
     selectionBox.visible = true;
   } else {
     const fp = freeInstances.get(uid);
@@ -79,7 +82,8 @@ export function selectMapObject(kind, uid) {
       document.getElementById('insp-v-rider').checked = fp.config.hasRider !== false;
     }
 
-    selectionRing.position.set(fp.x, fp.y + 0.04, fp.z);
+    const baseY = getTileBaseY(Math.round(fp.x), Math.round(fp.z));
+    selectionRing.position.set(fp.x, baseY + fp.y + 0.04, fp.z);
     selectionRing.visible = true;
   }
 }
@@ -136,15 +140,16 @@ export function initInspector() {
       const inst = propInstances.get(state.selectedObj.uid);
       if (inst) {
         inst.yOff = val;
-        inst.mesh.position.y = val;
+        inst.mesh.position.y = getFootprintBaseY(inst.gx, inst.gz, inst.effW, inst.effD) + val;
         emit('project:dirty');
       }
     } else if (state.selectedObj?.kind === 'free') {
       const fp = freeInstances.get(state.selectedObj.uid);
       if (fp) {
         fp.y = val;
-        fp.mesh.position.y = val;
-        selectionRing.position.y = val + 0.04;
+        const baseY = getTileBaseY(Math.round(fp.x), Math.round(fp.z));
+        fp.mesh.position.y = baseY + val;
+        selectionRing.position.y = baseY + val + 0.04;
         emit('project:dirty');
       }
     }
@@ -191,7 +196,8 @@ export function initInspector() {
       inst.effD = effD;
       inst.cells = getCoveredCells(inst.gx, inst.gz, effW, effD).map(c => cellKey(c.x, c.z));
       inst.cells.forEach(k => propOccupancy.set(k, inst.uid));
-      inst.mesh.position.set(inst.gx + (effW - 1) / 2, inst.yOff, inst.gz + (effD - 1) / 2);
+      const baseY = getFootprintBaseY(inst.gx, inst.gz, effW, effD);
+      inst.mesh.position.set(inst.gx + (effW - 1) / 2, baseY + inst.yOff, inst.gz + (effD - 1) / 2);
       inst.mesh.rotation.y = (nextRot * Math.PI) / 2;
       selectMapObject('grid', inst.uid);
     }

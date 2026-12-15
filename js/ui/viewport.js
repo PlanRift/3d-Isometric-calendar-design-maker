@@ -20,6 +20,7 @@ import {
   worldGroup,
   freeGroup,
   ghostGroup,
+  terrainColumnsGroup,
   gridLinesGroup,
   selectionRing,
   eraseHighlightBox,
@@ -46,6 +47,12 @@ import {
   updateTileCounter,
   rebuildGhost,
   getGhostFootprintMesh,
+  getTileElevation,
+  getTileBaseY,
+  getFootprintBaseY,
+  applyTerrainBrushAt,
+  getTerrainBrushSize,
+  refreshWaterFX,
 } from '../engine/mapManager.js';
 import { selectMapObject, deselectMapObject } from './inspector.js';
 import { rotateSelection } from './palette.js';
@@ -62,9 +69,20 @@ function setRay(clientX, clientY) {
 }
 
 function getGroundHit(clientX, clientY) {
+  setRay(clientX, clientY);
+  if (terrainColumnsGroup.children.length) {
+    const colHits = raycaster.intersectObjects(terrainColumnsGroup.children, true);
+    if (colHits.length) {
+      const h = colHits[0];
+      const cell = h.object.userData?.terrainCell;
+      if (cell) {
+        return { x: h.point.x, z: h.point.z, gx: cell.gx, gz: cell.gz };
+      }
+      return { x: h.point.x, z: h.point.z, gx: Math.round(h.point.x), gz: Math.round(h.point.z) };
+    }
+  }
   const plane = getRaycastPlane();
   if (!plane) return null;
-  setRay(clientX, clientY);
   const hits = raycaster.intersectObject(plane);
   if (!hits.length) return null;
   const pt = hits[0].point;
@@ -98,8 +116,8 @@ function getLandmarkHit(clientX, clientY) {
 }
 
 function findTabForAsset(assetId) {
-  for (const key of ['roads', 'large', 'small', 'nature']) {
-    if (ASSETS[key].some(a => a.id === assetId)) return key;
+  for (const key of ['roads', 'water', 'large', 'small', 'nature']) {
+    if (ASSETS[key]?.some(a => a.id === assetId)) return key;
   }
   if (customPrefabs.has(assetId)) return 'prefabs';
   if (importedModels.has(assetId)) return 'imported';
@@ -247,6 +265,7 @@ function eraseAtPointer(clientX, clientY, recordHistory = false) {
     if (recordHistory) pushUndo();
     worldGroup.remove(groundCells.get(key).mesh);
     groundCells.delete(key);
+    refreshWaterFX();
     updateTileCounter();
     if (recordHistory) emit('project:dirty');
     return true;
@@ -463,6 +482,17 @@ export function initViewport() {
     const hit = getGroundHit(e.clientX, e.clientY);
     if (!hit) return;
 
+    if (state.tool === 'terrain') {
+      pushUndo();
+      state.isPainting = true;
+      paintedKeysThisStroke.clear();
+      const key = cellKey(hit.gx, hit.gz);
+      if (applyTerrainBrushAt(hit.gx, hit.gz, state.terrainBrush, false)) {
+        paintedKeysThisStroke.add(key);
+      }
+      return;
+    }
+
     if (state.tool === 'free') {
       const fx = state.freeSnap ? Math.round(hit.x * 4) / 4 : hit.x;
       const fz = state.freeSnap ? Math.round(hit.z * 4) / 4 : hit.z;
@@ -521,9 +551,27 @@ export function initViewport() {
       if (hit && fp) {
         fp.x = state.freeSnap ? Math.round(hit.x * 4) / 4 : hit.x;
         fp.z = state.freeSnap ? Math.round(hit.z * 4) / 4 : hit.z;
-        fp.mesh.position.set(fp.x, fp.y, fp.z);
-        selectionRing.position.set(fp.x, fp.y + 0.04, fp.z);
+        const baseY = getTileBaseY(Math.round(fp.x), Math.round(fp.z));
+        fp.mesh.position.set(fp.x, baseY + fp.y, fp.z);
+        selectionRing.position.set(fp.x, baseY + fp.y + 0.04, fp.z);
         document.getElementById('grid-coords').textContent = `Pos: ${fp.x.toFixed(1)}, ${fp.z.toFixed(1)}`;
+      }
+      return;
+    }
+
+    if (state.isPainting && state.tool === 'terrain') {
+      const hit = getGroundHit(e.clientX, e.clientY);
+      if (hit) {
+        const key = cellKey(hit.gx, hit.gz);
+        const isBrush1x1 = getTerrainBrushSize(state.terrainBrush) === 1;
+        if (isBrush1x1 && !paintedKeysThisStroke.has(key)) {
+          if (applyTerrainBrushAt(hit.gx, hit.gz, state.terrainBrush, false)) {
+            paintedKeysThisStroke.add(key);
+          }
+        }
+        ghostGroup.visible = true;
+        ghostGroup.position.set(hit.gx, getTileBaseY(hit.gx, hit.gz), hit.gz);
+        document.getElementById('grid-coords').textContent = `Elev: ${getTileElevation(hit.gx, hit.gz)} (${hit.gx},${hit.gz})`;
       }
       return;
     }
@@ -538,7 +586,7 @@ export function initViewport() {
           }
         }
         ghostGroup.visible = true;
-        ghostGroup.position.set(hit.gx, 0, hit.gz);
+        ghostGroup.position.set(hit.gx, getTileBaseY(hit.gx, hit.gz), hit.gz);
         document.getElementById('grid-coords').textContent = `Paint: ${hit.gx}, ${hit.gz}`;
       }
       return;
@@ -587,27 +635,33 @@ export function initViewport() {
     const hit = getGroundHit(e.clientX, e.clientY);
     if (hit && state.tool !== 'select' && state.tool !== 'pin') {
       ghostGroup.visible = true;
-      if (state.tool === 'free') {
+      if (state.tool === 'terrain') {
+        const sz = getTerrainBrushSize(state.terrainBrush);
+        const offset = sz % 2 === 0 ? -0.5 : 0;
+        ghostGroup.position.set(hit.gx + offset, getTileBaseY(hit.gx, hit.gz), hit.gz + offset);
+        document.getElementById('grid-coords').textContent = `Elev: ${getTileElevation(hit.gx, hit.gz)} (${hit.gx},${hit.gz})`;
+      } else if (state.tool === 'free') {
         const fx = state.freeSnap ? Math.round(hit.x * 4) / 4 : hit.x;
         const fz = state.freeSnap ? Math.round(hit.z * 4) / 4 : hit.z;
-        ghostGroup.position.set(fx, 0, fz);
+        ghostGroup.position.set(fx, getTileBaseY(Math.round(fx), Math.round(fz)), fz);
         document.getElementById('grid-coords').textContent = `Free: ${fx.toFixed(1)}, ${fz.toFixed(1)}`;
       } else if (state.tool === 'erase') {
-        ghostGroup.position.set(hit.gx, 0, hit.gz);
+        ghostGroup.position.set(hit.gx, getTileBaseY(hit.gx, hit.gz), hit.gz);
         document.getElementById('grid-coords').textContent = `Grid: ${hit.gx}, ${hit.gz}`;
       } else {
         const meta = getAssetMeta(state.selectedAssetId);
         const ghostFootprintMesh = getGhostFootprintMesh();
         if (meta) {
           const { effW, effD } = getEffectiveFootprint(meta, state.rotationStep);
-          ghostGroup.position.set(hit.gx + (effW - 1) / 2, 0, hit.gz + (effD - 1) / 2);
+          const baseY = meta.layer === 'ground' ? getTileBaseY(hit.gx, hit.gz) : getFootprintBaseY(hit.gx, hit.gz, effW, effD);
+          ghostGroup.position.set(hit.gx + (effW - 1) / 2, baseY, hit.gz + (effD - 1) / 2);
           if (ghostFootprintMesh && meta.layer === 'prop') {
             ghostFootprintMesh.material.color.set(
               canPlaceProp(hit.gx, hit.gz, effW, effD) ? '#10b981' : '#ef4444'
             );
           }
         }
-        document.getElementById('grid-coords').textContent = `Grid: ${hit.gx}, ${hit.gz}`;
+        document.getElementById('grid-coords').textContent = `Grid: ${hit.gx},${hit.gz} (E:${getTileElevation(hit.gx, hit.gz)})`;
       }
     } else {
       ghostGroup.visible = false;
