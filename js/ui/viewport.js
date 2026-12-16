@@ -53,6 +53,10 @@ import {
   applyTerrainBrushAt,
   getTerrainBrushSize,
   refreshWaterFX,
+  nudgePendingBundle,
+  rotatePendingBundle,
+  commitPendingBundle,
+  cancelPendingBundle,
 } from '../engine/mapManager.js';
 import { selectMapObject, deselectMapObject } from './inspector.js';
 import { rotateSelection } from './palette.js';
@@ -247,6 +251,8 @@ const paintedKeysThisStroke = new Set();
 const lastPointer = { x: 0, y: 0, valid: false };
 let eraseStrokeSnapshot = null;
 let eraseStrokeDidErase = false;
+let isDraggingBundle = false;
+let bundleDragStart = { gx: 0, gz: 0, offsetX: 0, offsetZ: 0 };
 
 function eraseAtPointer(clientX, clientY, recordHistory = false) {
   const freeUid = getFreePropHit(clientX, clientY);
@@ -426,6 +432,22 @@ export function initViewport() {
       return;
     }
 
+    // Pending Bundle Placement Mode: click-and-drag on the island slides the bundle across grid tiles
+    if (state.pendingBundle) {
+      const hit = getGroundHit(e.clientX, e.clientY);
+      if (hit) {
+        isDraggingBundle = true;
+        bundleDragStart = {
+          gx: hit.gx,
+          gz: hit.gz,
+          offsetX: state.pendingBundle.offsetX || 0,
+          offsetZ: state.pendingBundle.offsetZ || 0,
+        };
+        document.body.classList.add('dragging-prop');
+      }
+      return;
+    }
+
     if (state.tool === 'pin') {
       const pt = getLandmarkHit(e.clientX, e.clientY);
       if (!pt) return;
@@ -519,6 +541,18 @@ export function initViewport() {
     lastPointer.x = e.clientX;
     lastPointer.y = e.clientY;
     lastPointer.valid = true;
+
+    if (isDraggingBundle && state.pendingBundle) {
+      const hit = getGroundHit(e.clientX, e.clientY);
+      if (hit) {
+        const nextOx = bundleDragStart.offsetX + (hit.gx - bundleDragStart.gx);
+        const nextOz = bundleDragStart.offsetZ + (hit.gz - bundleDragStart.gz);
+        if (nextOx !== state.pendingBundle.offsetX || nextOz !== state.pendingBundle.offsetZ) {
+          nudgePendingBundle(nextOx - (state.pendingBundle.offsetX || 0), nextOz - (state.pendingBundle.offsetZ || 0));
+        }
+      }
+      return;
+    }
 
     if (state.isErasing) {
       if (eraseAtPointer(e.clientX, e.clientY, false)) {
@@ -676,6 +710,7 @@ export function initViewport() {
     state.isDraggingFree = false;
     state.isPainting = false;
     state.isErasing = false;
+    isDraggingBundle = false;
     eraseStrokeSnapshot = null;
     eraseStrokeDidErase = false;
     paintedKeysThisStroke.clear();
@@ -732,6 +767,29 @@ export function initViewport() {
 
     // Ignore other shortcuts when Ctrl/Cmd/Alt is held
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+    // Pending Bundle Placement Mode keyboard shortcuts
+    if (state.pendingBundle) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        commitPendingBundle();
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        cancelPendingBundle();
+        return;
+      }
+      if (e.code === 'KeyR') {
+        e.preventDefault();
+        rotatePendingBundle();
+        return;
+      }
+      if (e.key === 'ArrowLeft') { e.preventDefault(); nudgePendingBundle(-1, 0); return; }
+      if (e.key === 'ArrowRight') { e.preventDefault(); nudgePendingBundle(1, 0); return; }
+      if (e.key === 'ArrowUp') { e.preventDefault(); nudgePendingBundle(0, -1); return; }
+      if (e.key === 'ArrowDown') { e.preventDefault(); nudgePendingBundle(0, 1); return; }
+    }
 
     // Arrow keys: smooth camera panning (no conflict with letter tool shortcuts)
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown') {

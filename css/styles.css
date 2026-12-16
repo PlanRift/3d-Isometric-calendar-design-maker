@@ -258,3 +258,20 @@ input[type="number"]:focus {
 .callout-pin .pin-del:hover {
   color: #fb7185;
 }
+
+/* Floating Bundle Placement HUD */
+.bp-btn {
+  padding: 0.25rem 0.45rem;
+  border-radius: 0.375rem;
+  font-size: 10px;
+  font-weight: 500;
+  background: #22242a;
+  border: 1px solid #2e313a;
+  color: #e4e4e7;
+  transition: background 0.15s ease, border-color 0.15s ease;
+  cursor: pointer;
+}
+.bp-btn:hover {
+  background: #2c2f38;
+  border-color: #10b981;
+}

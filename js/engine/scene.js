@@ -113,6 +113,9 @@ scene.add(freeGroup);
 export const ghostGroup = new THREE.Group();
 scene.add(ghostGroup);
 
+export const bundlePreviewGroup = new THREE.Group();
+scene.add(bundlePreviewGroup);
+
 export const selectionRing = new THREE.Mesh(
   new THREE.RingGeometry(0.42, 0.52, 24),
   new THREE.MeshBasicMaterial({ color: '#10b981', side: THREE.DoubleSide })

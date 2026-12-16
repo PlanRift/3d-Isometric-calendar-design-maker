@@ -21,6 +21,7 @@ import {
   worldGroup,
   freeGroup,
   ghostGroup,
+  bundlePreviewGroup,
   terrainColumnsGroup,
   waterFxGroup,
   baseGrassMat,
@@ -815,3 +816,338 @@ export function rebuildGhost() {
   });
   ghostGroup.add(ghostMesh);
 }
+
+// ==========================================
+// PENDING BUNDLE PLACEMENT PREVIEW & COMMIT
+// ==========================================
+
+function rotateXZ(dx, dz, rotSteps) {
+  if (rotSteps === 1) return { x: dz, z: -dx };
+  if (rotSteps === 2) return { x: -dx, z: -dz };
+  if (rotSteps === 3) return { x: -dz, z: dx };
+  return { x: dx, z: dz };
+}
+
+function getBundleLocalCenter(sheetData) {
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  const include = (x, z) => {
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (z < minZ) minZ = z;
+    if (z > maxZ) maxZ = z;
+  };
+  (sheetData.grounds || []).forEach(g => include(g.gx, g.gz));
+  (sheetData.elevations || []).forEach(e => include(e.gx, e.gz));
+  (sheetData.props || []).forEach(p => {
+    const meta = getAssetMeta(p.id);
+    const { effW, effD } = meta ? getEffectiveFootprint(meta, p.rot || 0) : { effW: 1, effD: 1 };
+    include(p.gx, p.gz);
+    include(p.gx + effW - 1, p.gz + effD - 1);
+  });
+  (sheetData.freeProps || []).forEach(f => include(Math.round(f.x), Math.round(f.z)));
+  if (!isFinite(minX)) return { cx: 0, cz: 0 };
+  return {
+    cx: Math.round((minX + maxX) / 2),
+    cz: Math.round((minZ + maxZ) / 2),
+  };
+}
+
+export function getTransformedPendingBundle() {
+  const pb = state.pendingBundle;
+  if (!pb || !pb.sheetData) return null;
+  const sd = pb.sheetData;
+  const rotSteps = (((pb.rotation || 0) / 90) % 4 + 4) % 4;
+  const ox = Math.round(pb.offsetX || 0);
+  const oz = Math.round(pb.offsetZ || 0);
+  const { cx, cz } = getBundleLocalCenter(sd);
+  const { centerX, centerZ } = getBounds();
+  const baseShiftX = Math.round(centerX) - cx + ox;
+  const baseShiftZ = Math.round(centerZ) - cz + oz;
+
+  const xformTile = (gx, gz) => {
+    const r = rotateXZ(gx - cx, gz - cz, rotSteps);
+    return { gx: Math.round(r.x + cx + baseShiftX), gz: Math.round(r.z + cz + baseShiftZ) };
+  };
+
+  const elevations = (sd.elevations || []).map(ev => {
+    const t = xformTile(ev.gx, ev.gz);
+    return { gx: t.gx, gz: t.gz, e: ev.e };
+  });
+  const elevLookup = new Map();
+  elevations.forEach(ev => elevLookup.set(cellKey(ev.gx, ev.gz), ev.e));
+
+  const grounds = (sd.grounds || []).map(g => {
+    const t = xformTile(g.gx, g.gz);
+    return { gx: t.gx, gz: t.gz, id: g.id, rot: ((g.rot || 0) + rotSteps) % 4 };
+  });
+
+  const props = (sd.props || []).map(p => {
+    const meta = getAssetMeta(p.id);
+    const { effW: origW, effD: origD } = meta ? getEffectiveFootprint(meta, p.rot || 0) : { effW: 1, effD: 1 };
+    const pcx = p.gx + (origW - 1) / 2;
+    const pcz = p.gz + (origD - 1) / 2;
+    const r = rotateXZ(pcx - cx, pcz - cz, rotSteps);
+    const newRot = ((p.rot || 0) + rotSteps) % 4;
+    const { effW, effD } = meta ? getEffectiveFootprint(meta, newRot) : { effW: origW, effD: origD };
+    const newGx = Math.round(r.x + cx + baseShiftX - (effW - 1) / 2);
+    const newGz = Math.round(r.z + cz + baseShiftZ - (effD - 1) / 2);
+    return {
+      gx: newGx,
+      gz: newGz,
+      id: p.id,
+      rot: newRot,
+      effW,
+      effD,
+      scale: p.scale ?? 1.0,
+      yOff: p.yOff ?? 0.0,
+    };
+  });
+
+  const freeProps = (sd.freeProps || []).map(f => {
+    const r = rotateXZ(f.x - cx, f.z - cz, rotSteps);
+    return {
+      ...f,
+      x: r.x + cx + baseShiftX,
+      z: r.z + cz + baseShiftZ,
+      rotDeg: ((f.rotDeg || 0) + rotSteps * 90) % 360,
+    };
+  });
+
+  let bMinX = Infinity, bMaxX = -Infinity, bMinZ = Infinity, bMaxZ = -Infinity;
+  const expand = (x, z) => {
+    if (x < bMinX) bMinX = x;
+    if (x > bMaxX) bMaxX = x;
+    if (z < bMinZ) bMinZ = z;
+    if (z > bMaxZ) bMaxZ = z;
+  };
+  elevations.forEach(e => expand(e.gx, e.gz));
+  grounds.forEach(g => expand(g.gx, g.gz));
+  props.forEach(p => {
+    expand(p.gx, p.gz);
+    expand(p.gx + p.effW - 1, p.gz + p.effD - 1);
+  });
+  freeProps.forEach(f => expand(Math.round(f.x), Math.round(f.z)));
+  if (!isFinite(bMinX)) {
+    bMinX = bMaxX = bMinZ = bMaxZ = 0;
+  }
+
+  return {
+    elevations,
+    elevLookup,
+    grounds,
+    props,
+    freeProps,
+    bounds: { minX: bMinX, maxX: bMaxX, minZ: bMinZ, maxZ: bMaxZ },
+  };
+}
+
+export function clearPendingBundlePreview() {
+  while (bundlePreviewGroup.children.length) {
+    bundlePreviewGroup.remove(bundlePreviewGroup.children[0]);
+  }
+}
+
+function applyPreviewOpacity(obj, isOOB) {
+  obj.traverse(c => {
+    if (c.isMesh && c.material) {
+      c.material = c.material.clone();
+      c.material.transparent = true;
+      c.material.opacity = isOOB ? 0.65 : 0.78;
+      if (isOOB && c.material.color) {
+        c.material.color.lerp(new THREE.Color('#ef4444'), 0.65);
+      }
+      c.castShadow = false;
+    }
+  });
+}
+
+export function rebuildPendingBundlePreview() {
+  clearPendingBundlePreview();
+  const pb = state.pendingBundle;
+  if (!pb || !pb.sheetData) return;
+
+  const tx = getTransformedPendingBundle();
+  if (!tx) return;
+
+  const { minX, maxX, minZ, maxZ } = getBounds();
+  const isTileOOB = (gx, gz) => gx < minX || gx > maxX || gz < minZ || gz > maxZ;
+  const getPreviewElev = (gx, gz) => {
+    const k = cellKey(gx, gz);
+    if (tx.elevLookup.has(k)) return tx.elevLookup.get(k);
+    return pb.mode === 'replace' ? 0 : getTileElevation(gx, gz);
+  };
+
+  let oobCount = 0;
+
+  // Ground tiles
+  tx.grounds.forEach(g => {
+    const oob = isTileOOB(g.gx, g.gz);
+    if (oob) oobCount++;
+    const mesh = instantiateAsset(g.id, 1.0, 0.0);
+    const baseY = getPreviewElev(g.gx, g.gz) * ELEVATION_STEP;
+    mesh.position.set(g.gx, baseY + 0.02, g.gz);
+    mesh.rotation.y = (g.rot * Math.PI) / 2;
+    applyPreviewOpacity(mesh, oob);
+    bundlePreviewGroup.add(mesh);
+  });
+
+  // Grid props / buildings
+  tx.props.forEach(p => {
+    const cells = getCoveredCells(p.gx, p.gz, p.effW, p.effD);
+    const oob = cells.some(c => isTileOOB(c.x, c.z));
+    if (oob) oobCount++;
+    let maxE = MIN_ELEVATION;
+    cells.forEach(c => {
+      const e = getPreviewElev(c.x, c.z);
+      if (e > maxE) maxE = e;
+    });
+    const mesh = instantiateAsset(p.id, p.scale, 0.0);
+    mesh.position.set(p.gx + (p.effW - 1) / 2, maxE * ELEVATION_STEP + p.yOff + 0.02, p.gz + (p.effD - 1) / 2);
+    mesh.rotation.y = (p.rot * Math.PI) / 2;
+    applyPreviewOpacity(mesh, oob);
+    bundlePreviewGroup.add(mesh);
+  });
+
+  // Free props
+  tx.freeProps.forEach(f => {
+    const oob = isTileOOB(Math.round(f.x), Math.round(f.z));
+    if (oob) oobCount++;
+    const mesh = createFreePropMesh(f.id, f.config || {});
+    const baseY = getPreviewElev(Math.round(f.x), Math.round(f.z)) * ELEVATION_STEP;
+    mesh.position.set(f.x, baseY + (f.y || 0) + 0.02, f.z);
+    mesh.rotation.y = (f.rotDeg * Math.PI) / 180;
+    mesh.scale.setScalar(f.scale ?? 1.0);
+    applyPreviewOpacity(mesh, oob);
+    bundlePreviewGroup.add(mesh);
+  });
+
+  // Clear bounding-box outline around the bundle footprint
+  const bw = tx.bounds.maxX - tx.bounds.minX + 1;
+  const bd = tx.bounds.maxZ - tx.bounds.minZ + 1;
+  const bcx = (tx.bounds.minX + tx.bounds.maxX) / 2;
+  const bcz = (tx.bounds.minZ + tx.bounds.maxZ) / 2;
+  const boxGeo = new THREE.BoxGeometry(bw + 0.08, 0.22, bd + 0.08);
+  const edges = new THREE.EdgesGeometry(boxGeo);
+  const line = new THREE.LineSegments(
+    edges,
+    new THREE.LineBasicMaterial({ color: oobCount > 0 ? '#ef4444' : '#10b981' })
+  );
+  line.position.set(bcx, 0.14, bcz);
+  bundlePreviewGroup.add(line);
+
+  pb.oobCount = oobCount;
+  emit('bundle:updated', pb);
+}
+
+export function nudgePendingBundle(dx, dz) {
+  if (!state.pendingBundle) return;
+  state.pendingBundle.offsetX = (state.pendingBundle.offsetX || 0) + dx;
+  state.pendingBundle.offsetZ = (state.pendingBundle.offsetZ || 0) + dz;
+  rebuildPendingBundlePreview();
+}
+
+export function rotatePendingBundle() {
+  if (!state.pendingBundle) return;
+  state.pendingBundle.rotation = ((state.pendingBundle.rotation || 0) + 90) % 360;
+  rebuildPendingBundlePreview();
+}
+
+export function centerPendingBundle() {
+  if (!state.pendingBundle) return;
+  state.pendingBundle.offsetX = 0;
+  state.pendingBundle.offsetZ = 0;
+  rebuildPendingBundlePreview();
+}
+
+export function setPendingBundleMode(mode) {
+  if (!state.pendingBundle) return;
+  state.pendingBundle.mode = mode === 'replace' ? 'replace' : 'merge';
+  rebuildPendingBundlePreview();
+}
+
+export function expandIslandToFitPendingBundle() {
+  const tx = getTransformedPendingBundle();
+  if (!tx) return;
+  const { minX, maxX, minZ, maxZ } = getBounds();
+  const reqMinX = Math.min(minX, tx.bounds.minX);
+  const reqMaxX = Math.max(maxX, tx.bounds.maxX);
+  const reqMinZ = Math.min(minZ, tx.bounds.minZ);
+  const reqMaxZ = Math.max(maxZ, tx.bounds.maxZ);
+  const neededW = Math.min(28, Math.max(state.islandW, reqMaxX - reqMinX + 1, (Math.max(Math.abs(tx.bounds.minX), Math.abs(tx.bounds.maxX)) + 1) * 2));
+  const neededD = Math.min(28, Math.max(state.islandD, reqMaxZ - reqMinZ + 1, (Math.max(Math.abs(tx.bounds.minZ), Math.abs(tx.bounds.maxZ)) + 1) * 2));
+  pushUndo();
+  rebuildIsland(neededW, neededD, false);
+  rebuildPendingBundlePreview();
+  showToast(`Expanded island to ${state.islandW}×${state.islandD}`);
+}
+
+export function cancelPendingBundle() {
+  state.pendingBundle = null;
+  clearPendingBundlePreview();
+  emit('bundle:placementEnd');
+  showToast('Bundle placement cancelled');
+}
+
+export function commitPendingBundle() {
+  const pb = state.pendingBundle;
+  if (!pb || !pb.sheetData) return;
+  const tx = getTransformedPendingBundle();
+  if (!tx) return;
+
+  pushUndo();
+
+  if (pb.mode === 'replace') {
+    clearMap(false);
+  }
+
+  const { minX, maxX, minZ, maxZ } = getBounds();
+  const inBounds = (gx, gz) => gx >= minX && gx <= maxX && gz >= minZ && gz <= maxZ;
+
+  // Apply elevations
+  tx.elevations.forEach(ev => {
+    if (!inBounds(ev.gx, ev.gz)) return;
+    const clamped = Math.max(MIN_ELEVATION, Math.min(MAX_ELEVATION, Math.round(ev.e || 0)));
+    const k = cellKey(ev.gx, ev.gz);
+    if (clamped === 0) tileElevations.delete(k);
+    else tileElevations.set(k, clamped);
+  });
+  rebuildAllTerrainColumns();
+
+  // Apply ground tiles
+  tx.grounds.forEach(g => {
+    if (!inBounds(g.gx, g.gz)) return;
+    placeAt(g.gx, g.gz, g.id, g.rot, false);
+  });
+
+  // Apply grid props (in merge mode, clear colliding props inside bundle footprint first)
+  tx.props.forEach(p => {
+    const cells = getCoveredCells(p.gx, p.gz, p.effW, p.effD);
+    if (cells.some(c => !inBounds(c.x, c.z))) return;
+    cells.forEach(c => {
+      const occ = propOccupancy.get(cellKey(c.x, c.z));
+      if (occ !== undefined) removePropInstance(occ, false);
+    });
+    placeAt(p.gx, p.gz, p.id, p.rot, false, p.scale, p.yOff);
+  });
+
+  // Apply free props
+  tx.freeProps.forEach(f => {
+    if (!inBounds(Math.round(f.x), Math.round(f.z))) return;
+    placeFreeProp(f.x, f.z, f.id, f.rotDeg, f.scale ?? 1.0, f.y ?? 0, f.config || null, false);
+  });
+
+  syncAllObjectElevations();
+  refreshWaterFX();
+
+  // Save strictly to the active sheet slot
+  state.sheets[state.activeSheetId] = serializeCurrentSheet();
+  state.pendingBundle = null;
+  clearPendingBundlePreview();
+  emit('bundle:placementEnd');
+  emit('project:dirty');
+  showToast('Placed bundle onto active sheet!');
+}
+
+on('bundle:placementStart', () => {
+  rebuildPendingBundlePreview();
+});

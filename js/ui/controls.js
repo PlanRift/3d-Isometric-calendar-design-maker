@@ -21,6 +21,13 @@ import {
   applyLayerVisibility,
   switchSheet,
   cloneCurrentSheetTo,
+  nudgePendingBundle,
+  rotatePendingBundle,
+  centerPendingBundle,
+  expandIslandToFitPendingBundle,
+  setPendingBundleMode,
+  commitPendingBundle,
+  cancelPendingBundle,
 } from '../engine/mapManager.js';
 import { exportProjectBundle, importProjectFile } from '../io/bundleManager.js';
 import {
@@ -392,6 +399,56 @@ export function initControls() {
       if (cb) cb();
     });
   }
+
+  // Floating Bundle Placement HUD
+  const bpHud = document.getElementById('bundle-placement-hud');
+  const bpOffsetLabel = document.getElementById('bp-offset-label');
+  const bpOobBadge = document.getElementById('bp-oob-badge');
+  const bpModeMerge = document.getElementById('bp-mode-merge');
+  const bpModeReplace = document.getElementById('bp-mode-replace');
+
+  function syncBundleHud() {
+    if (!bpHud) return;
+    const pb = state.pendingBundle;
+    if (!pb) {
+      bpHud.classList.add('hidden');
+      return;
+    }
+    bpHud.classList.remove('hidden');
+    if (bpOffsetLabel) {
+      bpOffsetLabel.textContent = `X:${pb.offsetX || 0} Z:${pb.offsetZ || 0} • ${pb.rotation || 0}°`;
+    }
+    if (bpOobBadge) {
+      const oob = pb.oobCount || 0;
+      bpOobBadge.classList.toggle('hidden', oob === 0);
+      bpOobBadge.textContent = `${oob} OOB`;
+    }
+    if (bpModeMerge && bpModeReplace) {
+      const isMerge = pb.mode !== 'replace';
+      bpModeMerge.className = isMerge
+        ? 'px-2 py-1 text-[10px] font-medium bg-emerald-600/30 text-emerald-200 transition'
+        : 'px-2 py-1 text-[10px] font-medium bg-studio-card text-zinc-400 hover:text-white transition';
+      bpModeReplace.className = !isMerge
+        ? 'px-2 py-1 text-[10px] font-medium bg-amber-600/30 text-amber-200 transition'
+        : 'px-2 py-1 text-[10px] font-medium bg-studio-card text-zinc-400 hover:text-white transition';
+    }
+  }
+
+  on('bundle:placementStart', syncBundleHud);
+  on('bundle:updated', syncBundleHud);
+  on('bundle:placementEnd', syncBundleHud);
+
+  document.getElementById('bp-nudge-xm')?.addEventListener('click', () => nudgePendingBundle(-1, 0));
+  document.getElementById('bp-nudge-xp')?.addEventListener('click', () => nudgePendingBundle(1, 0));
+  document.getElementById('bp-nudge-zm')?.addEventListener('click', () => nudgePendingBundle(0, -1));
+  document.getElementById('bp-nudge-zp')?.addEventListener('click', () => nudgePendingBundle(0, 1));
+  document.getElementById('bp-rotate')?.addEventListener('click', rotatePendingBundle);
+  document.getElementById('bp-center')?.addEventListener('click', centerPendingBundle);
+  document.getElementById('bp-expand')?.addEventListener('click', expandIslandToFitPendingBundle);
+  bpModeMerge?.addEventListener('click', () => setPendingBundleMode('merge'));
+  bpModeReplace?.addEventListener('click', () => setPendingBundleMode('replace'));
+  document.getElementById('bp-commit')?.addEventListener('click', commitPendingBundle);
+  document.getElementById('bp-cancel')?.addEventListener('click', cancelPendingBundle);
 
   // Shared Express Server File Workflow (Open Modal, Save Overwrite, Save As New, Auto-Save)
   const openModal = document.getElementById('open-project-modal');

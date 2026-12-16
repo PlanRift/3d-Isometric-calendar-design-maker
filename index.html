@@ -199,6 +199,42 @@
           </div>
         </div>
       </div>
+
+      <!-- Floating Bundle Placement HUD -->
+      <div id="bundle-placement-hud" class="hidden absolute bottom-4 left-1/2 -translate-x-1/2 z-30 bg-studio-panel/95 backdrop-blur-md border border-emerald-500/60 rounded-xl px-3 py-2 shadow-2xl flex flex-wrap items-center gap-2 max-w-[95%]">
+        <div class="flex items-center gap-1.5 pr-2 border-r border-studio-border">
+          <span class="text-[10px] font-display font-bold uppercase tracking-wider text-emerald-400">Place Bundle</span>
+          <span id="bp-offset-label" class="text-[10px] font-mono text-zinc-300">X:0 Z:0 • 0°</span>
+          <span id="bp-oob-badge" class="hidden text-[9px] font-semibold px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-500/60 text-rose-300">OOB</span>
+        </div>
+
+        <!-- Nudge X / Z -->
+        <div class="flex items-center gap-1">
+          <button id="bp-nudge-xm" title="Nudge X -1 (Left Arrow)" class="bp-btn">◀</button>
+          <button id="bp-nudge-zm" title="Nudge Z -1 (Up Arrow)" class="bp-btn">▲</button>
+          <button id="bp-nudge-zp" title="Nudge Z +1 (Down Arrow)" class="bp-btn">▼</button>
+          <button id="bp-nudge-xp" title="Nudge X +1 (Right Arrow)" class="bp-btn">▶</button>
+        </div>
+
+        <button id="bp-rotate" title="Rotate 90° [R]" class="bp-btn px-2">↻ 90° [R]</button>
+        <button id="bp-center" title="Center on current island" class="bp-btn px-2">Center</button>
+        <button id="bp-expand" title="Expand island size to fit bundle" class="bp-btn px-2 text-amber-300 border-amber-500/50">Expand to Fit</button>
+
+        <!-- Merge vs Replace Toggle -->
+        <div class="flex items-center rounded-md overflow-hidden border border-studio-border">
+          <button id="bp-mode-merge" class="px-2 py-1 text-[10px] font-medium bg-emerald-600/30 text-emerald-200 transition">Merge</button>
+          <button id="bp-mode-replace" class="px-2 py-1 text-[10px] font-medium bg-studio-card text-zinc-400 hover:text-white transition">Replace Sheet</button>
+        </div>
+
+        <div class="flex items-center gap-1.5 pl-1 border-l border-studio-border">
+          <button id="bp-commit" title="Place Bundle [Enter]" class="px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white font-display font-semibold text-[11px] transition shadow-sm">
+            Place [↵]
+          </button>
+          <button id="bp-cancel" title="Cancel [Esc]" class="px-2 py-1 rounded-md bg-studio-card hover:bg-rose-950/60 border border-studio-border text-zinc-300 hover:text-rose-200 text-[11px] transition">
+            Cancel
+          </button>
+        </div>
+      </div>
     </main>
 
     <!-- RIGHT SIDEBAR: Inspector, Island Size, Themes & Export -->
