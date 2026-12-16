@@ -335,6 +335,64 @@ export function initControls() {
     e.target.value = '';
   });
 
+  // Import Bundle Multi-Sheet Prompt Modal
+  const importBundleModal = document.getElementById('import-bundle-modal');
+  const importBundleFileEl = document.getElementById('import-bundle-filename');
+  const importBundleTargetEl = document.getElementById('import-bundle-target-label');
+  const importBundleSelect = document.getElementById('import-bundle-sheet-select');
+  const btnImportBundleSingle = document.getElementById('btn-import-bundle-single');
+  const btnImportBundleFull = document.getElementById('btn-import-bundle-full');
+  const btnCloseImportBundle = document.getElementById('btn-close-import-bundle-modal');
+  let activeBundlePrompt = null;
+
+  function closeImportBundleModal() {
+    if (!importBundleModal) return;
+    importBundleModal.classList.add('hidden');
+    importBundleModal.classList.remove('flex');
+    activeBundlePrompt = null;
+  }
+
+  on('bundle:promptImport', payload => {
+    if (!importBundleModal || !payload) return;
+    activeBundlePrompt = payload;
+    if (importBundleFileEl) importBundleFileEl.textContent = payload.fileName || 'bundle.cal3d.zip';
+    const activeMeta =
+      CALENDAR_SHEETS[state.activeSheetIndex] ||
+      CALENDAR_SHEETS.find(s => s.id === state.activeSheetId);
+    if (importBundleTargetEl) {
+      importBundleTargetEl.textContent = activeMeta?.label || state.activeSheetId;
+    }
+    if (importBundleSelect) {
+      importBundleSelect.innerHTML = '';
+      (payload.nonEmptySheets || []).forEach((s, idx) => {
+        const opt = document.createElement('option');
+        opt.value = s.id;
+        opt.textContent = s.label;
+        if (idx === 0) opt.selected = true;
+        importBundleSelect.appendChild(opt);
+      });
+    }
+    importBundleModal.classList.remove('hidden');
+    importBundleModal.classList.add('flex');
+  });
+
+  if (btnCloseImportBundle) btnCloseImportBundle.addEventListener('click', closeImportBundleModal);
+  if (btnImportBundleSingle) {
+    btnImportBundleSingle.addEventListener('click', () => {
+      const cb = activeBundlePrompt?.onSelectSheet;
+      const chosenId = importBundleSelect?.value;
+      closeImportBundleModal();
+      if (cb) cb(chosenId);
+    });
+  }
+  if (btnImportBundleFull) {
+    btnImportBundleFull.addEventListener('click', () => {
+      const cb = activeBundlePrompt?.onLoadFullProject;
+      closeImportBundleModal();
+      if (cb) cb();
+    });
+  }
+
   // Shared Express Server File Workflow (Open Modal, Save Overwrite, Save As New, Auto-Save)
   const openModal = document.getElementById('open-project-modal');
   const projectsListEl = document.getElementById('server-projects-list');

@@ -1,4 +1,5 @@
 import JSZip from 'jszip';
+import { CALENDAR_SHEETS } from '../config/catalog.js';
 import { state, customPrefabs } from '../state.js';
 import { captureViewportThumbnail } from '../engine/scene.js';
 import { serializeProject, loadProjectFromData, rebuildGhost } from '../engine/mapManager.js';
@@ -66,19 +67,82 @@ async function restoreManifestFromZip(zip, manifest = []) {
       files.push({ name: f.name, mimeType: f.mimeType, buffer });
     }
     if (!files.length) continue;
-    await loadModelFromCachedEntry(
-      {
-        id: item.id,
-        name: item.name,
-        mainFileName: item.mainFileName,
-        format: item.format,
-        mimeType: item.mimeType,
-        transform: item.transform || null,
-        files,
-      },
-      { select: false, silent: true }
-    );
+    const entry = {
+      id: item.id,
+      name: item.name,
+      mainFileName: item.mainFileName,
+      format: item.format,
+      mimeType: item.mimeType,
+      transform: item.transform || null,
+      files,
+    };
+    await loadModelFromCachedEntry(entry, { select: false, silent: true });
+    if (state.serverOnline) {
+      emit('model:uploaded', entry);
+    }
   }
+}
+
+function isSheetNonEmpty(sheet) {
+  if (!sheet || typeof sheet !== 'object') return false;
+  return (
+    (sheet.grounds?.length || 0) > 0 ||
+    (sheet.props?.length || 0) > 0 ||
+    (sheet.freeProps?.length || 0) > 0 ||
+    (sheet.elevations?.length || 0) > 0 ||
+    (sheet.pins?.length || 0) > 0
+  );
+}
+
+function getNonEmptyBundleSheets(data) {
+  if (!data || !data.sheets || typeof data.sheets !== 'object') {
+    return isSheetNonEmpty(data)
+      ? [{ id: 'legacy', label: 'Bundled Map', sheetData: data }]
+      : [];
+  }
+  const result = [];
+  for (const meta of CALENDAR_SHEETS) {
+    const s = data.sheets[meta.id];
+    if (isSheetNonEmpty(s)) {
+      const count = (s.grounds?.length || 0) + (s.props?.length || 0) + (s.freeProps?.length || 0);
+      result.push({ id: meta.id, label: `${meta.label} (${count} objs)`, sheetData: s });
+    }
+  }
+  // Include any custom sheet keys not in CALENDAR_SHEETS
+  for (const [key, s] of Object.entries(data.sheets)) {
+    if (CALENDAR_SHEETS.some(m => m.id === key)) continue;
+    if (isSheetNonEmpty(s)) {
+      const count = (s.grounds?.length || 0) + (s.props?.length || 0) + (s.freeProps?.length || 0);
+      result.push({ id: key, label: `${key} (${count} objs)`, sheetData: s });
+    }
+  }
+  return result;
+}
+
+async function registerBundledAssets(zip, data) {
+  if (Array.isArray(data.importedManifest) && data.importedManifest.length) {
+    await restoreManifestFromZip(zip, data.importedManifest);
+  }
+  if (Array.isArray(data.prefabs) && data.prefabs.length) {
+    data.prefabs.forEach(p => {
+      if (p && p.id) customPrefabs.set(p.id, p);
+    });
+    emit('palette:refresh');
+  }
+}
+
+export function startPendingBundlePlacement(sheetData, label = '') {
+  if (!sheetData) return;
+  state.pendingBundle = {
+    sheetData: JSON.parse(JSON.stringify(sheetData)),
+    offsetX: 0,
+    offsetZ: 0,
+    rotation: 0,
+    mode: 'merge',
+  };
+  emit('bundle:placementStart', state.pendingBundle);
+  const activeMeta = CALENDAR_SHEETS[state.activeSheetIndex] || CALENDAR_SHEETS.find(s => s.id === state.activeSheetId);
+  showToast(`Ready to place ${label || 'bundle'} onto ${activeMeta?.label || state.activeSheetId}`);
 }
 
 function triggerDownload(blob, filename) {
@@ -148,13 +212,33 @@ export async function importProjectFile(file) {
       }
 
       const data = JSON.parse(await projectEntry.async('text'));
-      if (Array.isArray(data.importedManifest) && data.importedManifest.length) {
-        await restoreManifestFromZip(zip, data.importedManifest);
+      // Register bundled raw 3D models (models/*) and custom prefabs first so meshes are ready
+      await registerBundledAssets(zip, data);
+
+      const nonEmptySheets = getNonEmptyBundleSheets(data);
+      if (nonEmptySheets.length > 1) {
+        emit('bundle:promptImport', {
+          fileName: file.name,
+          nonEmptySheets,
+          onSelectSheet: selectedId => {
+            const chosen = nonEmptySheets.find(s => s.id === selectedId) || nonEmptySheets[0];
+            if (chosen) startPendingBundlePlacement(chosen.sheetData, chosen.label);
+          },
+          onLoadFullProject: () => {
+            loadProjectFromData(data);
+            emit('project:dirty');
+            showToast(`Loaded full 6-sheet project: ${file.name}`);
+          },
+        });
+        return;
       }
 
-      loadProjectFromData(data);
-      emit('project:dirty');
-      showToast(`Imported bundle: ${file.name}`);
+      if (nonEmptySheets.length === 1) {
+        startPendingBundlePlacement(nonEmptySheets[0].sheetData, file.name);
+        return;
+      }
+
+      showToast(`Imported ${file.name} (no placed objects found in bundle)`);
       return;
     }
 

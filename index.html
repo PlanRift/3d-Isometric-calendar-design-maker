@@ -735,6 +735,35 @@
     </div>
   </div>
 
+  <!-- IMPORT BUNDLE SHEET PICKER MODAL -->
+  <div id="import-bundle-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-40 hidden items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-studio-panel border border-studio-border rounded-xl shadow-2xl overflow-hidden">
+      <div class="px-4 py-3 border-b border-studio-border flex items-center justify-between">
+        <div>
+          <h2 class="font-display font-semibold text-sm text-white">Import Bundle</h2>
+          <p id="import-bundle-filename" class="text-[11px] text-zinc-400 truncate max-w-[260px]">bundle.cal3d.zip</p>
+        </div>
+        <button id="btn-close-import-bundle-modal" class="text-zinc-400 hover:text-white text-sm px-2 py-1">✕</button>
+      </div>
+      <div class="p-4 space-y-3">
+        <div class="space-y-1">
+          <label class="text-[11px] text-zinc-300 block">
+            Choose sheet to place into <span id="import-bundle-target-label" class="text-emerald-400 font-semibold">current sheet</span>:
+          </label>
+          <select id="import-bundle-sheet-select" class="w-full text-xs bg-studio-card border border-studio-border rounded-md px-2.5 py-2 text-zinc-200 outline-none focus:border-emerald-500"></select>
+        </div>
+        <div class="flex flex-col gap-1.5 pt-1">
+          <button id="btn-import-bundle-single" class="w-full py-2 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-display font-semibold text-xs transition shadow-sm">
+            Import into Active Sheet
+          </button>
+          <button id="btn-import-bundle-full" class="w-full py-2 px-3 rounded-lg bg-studio-card hover:bg-rose-950/60 border border-studio-border hover:border-rose-700/60 text-zinc-300 hover:text-rose-200 text-xs font-medium transition">
+            Load as Full 6-Sheet Project
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- LOGIN AUTH OVERLAY -->
   <div id="login-modal" class="fixed inset-0 bg-studio-bg/95 backdrop-blur-md z-50 hidden items-center justify-center p-4">
     <form id="login-form" class="w-full max-w-xs bg-studio-panel border border-studio-border rounded-xl p-5 shadow-2xl space-y-4">

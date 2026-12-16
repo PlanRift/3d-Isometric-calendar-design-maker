@@ -7,7 +7,9 @@ export const MAX_ELEVATION = 5;
 
 export const state = {
   activeSheetId: 'sheet_01',
+  activeSheetIndex: 0,
   sheets: {}, // sheetId -> serialized sheet snapshot
+  pendingBundle: null, // { sheetData, offsetX: 0, offsetZ: 0, rotation: 0, mode: 'merge' }
   islandW: 16,
   islandD: 16,
   tool: 'place', // 'place' | 'free' | 'select' | 'erase' | 'pin' | 'terrain'

@@ -638,6 +638,7 @@ export function switchSheet(targetSheetId) {
 
   state.sheets[state.activeSheetId] = serializeCurrentSheet();
   state.activeSheetId = targetSheetId;
+  state.activeSheetIndex = Math.max(0, CALENDAR_SHEETS.findIndex(s => s.id === targetSheetId));
   loadSheetData(state.sheets[targetSheetId] || null);
   emit('sheets:sync');
   emit('controls:sync');
@@ -653,6 +654,7 @@ export function cloneCurrentSheetTo(targetSheetId) {
   state.sheets[state.activeSheetId] = snapshot;
   state.sheets[targetSheetId] = JSON.parse(JSON.stringify(snapshot));
   state.activeSheetId = targetSheetId;
+  state.activeSheetIndex = Math.max(0, CALENDAR_SHEETS.findIndex(s => s.id === targetSheetId));
   loadSheetData(state.sheets[targetSheetId]);
   emit('sheets:sync');
   emit('controls:sync');
@@ -694,11 +696,13 @@ export function loadProjectFromData(jsonStr) {
         data.activeSheetId && CALENDAR_SHEETS.some(s => s.id === data.activeSheetId)
           ? data.activeSheetId
           : 'sheet_01';
+      state.activeSheetIndex = Math.max(0, CALENDAR_SHEETS.findIndex(s => s.id === state.activeSheetId));
       loadSheetData(state.sheets[state.activeSheetId] || null);
     } else {
       // Legacy v1/v2 single-sheet project
       state.sheets = {};
       state.activeSheetId = 'sheet_01';
+      state.activeSheetIndex = 0;
       loadSheetData(data);
       state.sheets.sheet_01 = serializeCurrentSheet();
     }
